@@ -3,7 +3,7 @@
 受够了充电撞温度墙忽高忽低、后台乱锁停充？**电池充电助手**是一款完全开源、纯净、专注充电管理的 Root 模块（兼容 SukiSU Ultra / KernelSU / APatch / Magisk）。
 
 - **作者**：`HXP & Gemini`
-- **版本**：`v1.0.3(20261228.3)`
+- **版本**：`v1.0.2(20261228.3)`
 - **开源协议**：MIT
 - **特色**：零系统分区修改、零闭源第三方二进制、全 GPU 合成 120Hz 防误触中文 WebUI
 
@@ -51,7 +51,7 @@
 .\build.ps1
 ```
 
-输出产物：`dist\BatteryChargeHelper-v1.0.3-20261228.3.zip` 与 `dist\BatteryChargeHelper-v1.0.3-20261228.3.zip.sha256`。
+输出产物：`dist\BatteryChargeHelper-v1.0.2-20261228.3.zip` 与 `dist\BatteryChargeHelper-v1.0.2-20261228.3.zip.sha256`。
 
 ## 声明
 

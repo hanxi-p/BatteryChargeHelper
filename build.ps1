@@ -26,7 +26,7 @@ foreach ($f in $lfTargets) {
 }
 Write-Output "LF check passed ($($lfTargets.Count) text files)."
 
-$zipPath = Join-Path $dist 'BatteryChargeHelper-v1.0.3-20261228.3.zip'
+$zipPath = Join-Path $dist 'BatteryChargeHelper-v1.0.2-20261228.3.zip'
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 
 Add-Type -AssemblyName System.IO.Compression
@@ -56,7 +56,7 @@ try {
 }
 
 $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLower()
-"$hash  BatteryChargeHelper-v1.0.3-20261228.3.zip" | Set-Content -Path "$zipPath.sha256" -NoNewline -Encoding ascii
+"$hash  BatteryChargeHelper-v1.0.2-20261228.3.zip" | Set-Content -Path "$zipPath.sha256" -NoNewline -Encoding ascii
 $sz = (Get-Item $zipPath).Length
 Write-Output "Built: $zipPath ($sz bytes)"
 Write-Output "SHA256: $hash"
