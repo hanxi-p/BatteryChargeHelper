@@ -109,7 +109,7 @@ _daemon_loop() {
     # 无死锁温控停充/恢复判定（自动模式使用 53°C 极端兜底，手动模式跟随用户设定）
     _t_stopped=$(cat "$STATE/temp_stopped" 2>/dev/null)
     [ "$_t_stopped" = "1" ] || _t_stopped=0
-    if [ "$_in_cd" = "1" ]; then
+    if [ "$_in_cd" = "1" ] || [ "$PP_STOP_C" -ge 900 ]; then
       _t_stopped=0
       TEMP_HIT=0
       rm -f "$STATE/temp_stopped" 2>/dev/null

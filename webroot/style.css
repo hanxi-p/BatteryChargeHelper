@@ -198,16 +198,18 @@ html, body {
 }
 .state-chip.ok { color: var(--ok); background: rgba(16, 185, 129, 0.14); }
 .state-chip.warn { color: var(--warn); background: rgba(245, 158, 11, 0.16); }
+.state-chip.danger { color: var(--danger); background: rgba(239, 68, 68, 0.16); }
 
-.warn-note {
-  margin-top: 4px;
-  padding: 9px 11px;
+.danger-note {
+  margin-top: 6px;
+  padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(245, 158, 11, 0.13);
-  border: 1px solid rgba(245, 158, 11, 0.28);
-  color: var(--warn);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--danger);
   font-size: 11.5px;
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 1.55;
 }
 
 /* 5 档充电模式网格 */

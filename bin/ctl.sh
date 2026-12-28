@@ -135,7 +135,7 @@ print_summary() {
   _s_w2=$(( (_s_pw % 1000) / 100 ))
   _p_cn=$(profile_cn "$(cfg_get profile balanced)")
   calc_target
-  echo "=== 电池充电助手 v1.0.0(20261228.1) ==="
+  echo "=== 电池充电助手 v1.0.1(20261228.2) ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
@@ -320,9 +320,13 @@ case "$1" in
     cfg_set therm_relax_enable "$_en" || exit 1
     if [ "$_en" = "0" ]; then
       therm_relax_restore
-      bch_log "[设置] 激进档放宽系统温控已关闭"
+      bch_log "[设置] 激进档关闭温控已关闭，已恢复系统默认温控"
     else
-      bch_log "[设置] 激进档放宽系统温控已开启（52°C 硬停充兜底）"
+      rm -f "$STATE/temp_stopped" 2>/dev/null
+      if [ "$(cat "$STATE/soc_stopped" 2>/dev/null)" != "1" ] && chg_is_user_suspended; then
+        chg_suspend_set 0 "temp_stop_off" >/dev/null 2>&1 || true
+      fi
+      bch_log "[设置] 激进档关闭温控已开启（无软件高温停充，已知晓风险并自担后果）"
     fi
     kick_daemon
     echo "OK"

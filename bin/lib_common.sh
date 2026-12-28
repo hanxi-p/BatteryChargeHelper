@@ -29,8 +29,6 @@ TM_SCONFIG=$TM/sconfig
 TM_CHG_TEMP=$TM/charger_temp
 CHG_CTRL_LIM=$BAT/charge_control_limit
 WIRED_CTRL_LIM=/sys/class/xm_power/charger/charger_thermal/wired_ctrl_limit
-RELAX_EMERG_STOP_C=52
-RELAX_EMERG_RESUME_C=45
 PSS=com.miui.securitycenter/com.miui.powercenter.provider.PowerSaveService
 BAA_LABEL=u:object_r:batteryantiaging_cfg_file:s0
 
@@ -510,7 +508,7 @@ _profile_params() {
       PP_MAX_W=100; PP_MIN_W=100; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
       PP_NO_THERM=1; PP_PRED_K=0; PP_SLEW_DOWN=0; PP_SLEW_UP=0
       if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
-        PP_STOP_C=$RELAX_EMERG_STOP_C; PP_RESUME_C=$RELAX_EMERG_RESUME_C; PP_STOP_REASON="emerg"
+        PP_STOP_C=999; PP_RESUME_C=999; PP_STOP_REASON="none"
       else
         PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
       fi
@@ -583,7 +581,7 @@ smooth_thermal_step() {
     CALC_UNLIMITED=1
     CALC_REASON_CN="激进模式"
     if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
-      CALC_CAP_REASON="激进全速·已放宽系统温控"
+      CALC_CAP_REASON="激进全速·已关闭软件温控"
     else
       CALC_CAP_REASON="激进全速不限流"
     fi
@@ -711,7 +709,7 @@ calc_target() {
     CALC_UNLIMITED=1
     CALC_REASON_CN="激进模式"
     if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
-      CALC_CAP_REASON="激进全速·已放宽系统温控"
+      CALC_CAP_REASON="激进全速·已关闭软件温控"
     else
       CALC_CAP_REASON="激进全速不限流"
     fi
@@ -981,7 +979,7 @@ therm_relax_apply() {
     [ "$_tr_orig" = "10" ] && _tr_orig=0
     printf '%s\n' "$_tr_orig" > "$STATE/orig_sconfig" 2>/dev/null
     printf '1\n' > "$STATE/therm_relaxed" 2>/dev/null
-    bch_log "[系统温控] 已开启放宽系统温控（sconfig=10，保留 52.0°C 极端停充兜底）"
+    bch_log "[系统温控] 已关闭软件温控并放宽系统温控（sconfig=10，无软件高温停充，风险自担）"
   fi
   if [ -w "$TM_SCONFIG" ] && [ "$(read_num "$TM_SCONFIG" 0)" != "10" ]; then
     echo 10 > "$TM_SCONFIG" 2>/dev/null || true

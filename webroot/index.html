@@ -11,7 +11,7 @@
     <header class="topbar">
       <div>
         <h1>电池充电助手</h1>
-        <p class="subtitle"><span id="devCode">--</span> · v1.0.0(20261228.1)</p>
+        <p class="subtitle"><span id="devCode">--</span> · v1.0.1(20261228.2)</p>
       </div>
       <div class="badge" id="statusBadge">读取中</div>
     </header>
@@ -80,16 +80,16 @@
         <div class="divider"></div>
         <div class="card-head row">
           <div class="title-inline">
-            <h3>放宽系统温控</h3>
-            <span class="state-chip warn" id="thermRelaxChip">实验</span>
+            <h3>关闭温控（高危）</h3>
+            <span class="state-chip danger" id="thermRelaxChip">高危</span>
           </div>
           <label class="switch">
             <input type="checkbox" id="thermRelaxEn">
             <span class="sw-track"></span>
           </label>
         </div>
-        <div class="warn-note">
-          ⚠️ 仅在插电且处于激进模式时生效：切换系统温控档位（sconfig=10）并重置充电温控等级，提升 10%~80% 平均功率。机身温度会明显升高，拔电或切出激进模式自动还原，强制保留 52°C 极端停充保护。
+        <div class="danger-note">
+          ⚠️ 高危警告：开启后将在激进模式插电期间关闭本模块全部高温停充保护，并放宽系统温控（sconfig=10、charger_temp=0），无软件温度上限兜底！机身与电池温度可能大幅飙升，存在加速老化、鼓包甚至热失控风险。开启即表示你已知晓上述危险性，一切后果由使用者自行承担！
         </div>
       </div>
 
@@ -308,7 +308,7 @@
       <pre class="console hidden" id="consoleBox"></pre>
     </section>
 
-    <footer class="footer">电池充电助手 v1.0.0(20261228.1) · HXP &amp; Gemini</footer>
+    <footer class="footer">电池充电助手 v1.0.1(20261228.2) · HXP &amp; Gemini</footer>
   </div>
 
   <div class="toast" id="toast"></div>

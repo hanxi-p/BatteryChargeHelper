@@ -367,14 +367,14 @@
     $('thermRelaxEn').checked = d.therm_relax_enable === '1';
     var trChip = $('thermRelaxChip');
     if (d.therm_relaxed === '1') {
-      trChip.textContent = '已生效';
-      trChip.className = 'state-chip ok';
+      trChip.textContent = '已关闭温控';
+      trChip.className = 'state-chip danger';
     } else if (d.therm_relax_enable === '1') {
       trChip.textContent = '已开启';
-      trChip.className = 'state-chip warn';
+      trChip.className = 'state-chip danger';
     } else {
-      trChip.textContent = '实验';
-      trChip.className = 'state-chip warn';
+      trChip.textContent = '高危';
+      trChip.className = 'state-chip danger';
     }
     var ppsChip = $('ppsChip');
     if (d.freepps_enable === '1' && d.pd_verified === '1') {
@@ -775,7 +775,7 @@
     $('thermRelaxEn').addEventListener('change', function () {
       var on = $('thermRelaxEn').checked ? 1 : 0;
       ctl('set_therm_relax ' + on, true).then(function () {
-        toast(on ? '已开启（52°C 硬停充兜底）' : '已关闭并恢复系统温控');
+        toast(on ? '已关闭温控（风险自担）' : '已恢复温控保护');
         refresh();
       });
     });
