@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>电池充电助手</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <h1>电池充电助手</h1>
+        <p class="subtitle"><span id="devCode">--</span> · v1.0.0(20261228.1)</p>
+      </div>
+      <div class="badge" id="statusBadge">读取中</div>
+    </header>
+
+    <div class="banner hidden" id="bridgeBanner">
+      请在 SukiSU Ultra / KernelSU / APatch / MMRL 的 WebUI 中打开。
+    </div>
+
+    <div class="alert-card hidden" id="suspendAlert">
+      <div>
+        <strong id="suspendTitle">当前已暂停充电</strong>
+        <p>满足恢复条件后自动继续</p>
+      </div>
+      <button class="btn-resume" id="resumeNowBtn" type="button">立即解除</button>
+    </div>
+
+    <!-- 实时仪表盘 -->
+    <section class="card hero-card">
+      <div class="hero-main">
+        <div>
+          <div class="hero-label">实时功率</div>
+          <div class="hero-value"><span id="powerW">0.0</span><small>W</small></div>
+        </div>
+        <div class="hero-soc">
+          <div class="soc-num"><span id="socPct">--</span>%</div>
+          <div class="soc-sub" id="batStatus">--</div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>电流</span><strong id="currentMa">-- mA</strong></div>
+        <div class="metric"><span>电压</span><strong id="voltageV">-- V</strong></div>
+        <div class="metric"><span>温度</span><strong id="tempC">-- °C</strong></div>
+        <div class="metric"><span>上限</span><strong id="capW">-- W</strong></div>
+      </div>
+      <div class="meta-line">
+        <span id="protoInfo">协议：--</span>
+        <span class="cap-reason" id="capReasonInfo">--</span>
+      </div>
+    </section>
+
+    <!-- 5 档互斥充电模式（平缓 → 平衡 → 快速 → 激进 → 手动） -->
+    <section class="card">
+      <div class="card-head">
+        <h2>充电模式</h2>
+      </div>
+      <div class="profile-grid" id="profileGrid">
+        <button class="prof-btn" data-profile="gentle" type="button">
+          <strong>平缓</strong><span>25W</span>
+        </button>
+        <button class="prof-btn" data-profile="balanced" type="button">
+          <strong>平衡</strong><span>40W</span>
+        </button>
+        <button class="prof-btn" data-profile="fast" type="button">
+          <strong>快速</strong><span>65W</span>
+        </button>
+        <button class="prof-btn" data-profile="aggressive" type="button">
+          <strong>激进</strong><span>全速</span>
+        </button>
+        <button class="prof-btn" data-profile="manual" type="button">
+          <strong>手动</strong><span>自定义</span>
+        </button>
+      </div>
+
+      <!-- 仅在「手动」模式下展开 -->
+      <div class="manual-panel hidden" id="manualPanel">
+        <div class="divider"></div>
+        <div class="slider-group">
+          <div class="slider-head">
+            <span>功率上限</span>
+            <span class="val-pill" id="manualPowerVal">45 W</span>
+          </div>
+          <div class="mcg-slider" id="manualPowerSlider" data-min="15" data-max="100" data-value="45" role="slider" aria-label="功率上限">
+            <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+          </div>
+          <div class="slider-scale"><span>15W</span><span>45W</span><span>75W</span><span>100W</span></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="card-head row">
+          <h3>温控自动停充</h3>
+          <label class="switch">
+            <input type="checkbox" id="tempStopEn">
+            <span class="sw-track"></span>
+          </label>
+        </div>
+        <div class="slider-stack" id="tempStopBox">
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>停充温度</span>
+              <span class="val-pill warn" id="tempStopVal">46 °C</span>
+            </div>
+            <div class="mcg-slider warn" id="tempStopSlider" data-min="35" data-max="55" data-value="46" role="slider" aria-label="停充温度">
+              <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+            </div>
+            <div class="slider-scale"><span>35°C</span><span>42°C</span><span>49°C</span><span>55°C</span></div>
+          </div>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>恢复温度</span>
+              <span class="val-pill ok" id="tempResumeVal">41 °C</span>
+            </div>
+            <div class="mcg-slider ok" id="tempResumeSlider" data-min="30" data-max="52" data-value="41" role="slider" aria-label="恢复温度">
+              <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+            </div>
+            <div class="slider-scale"><span>30°C</span><span>38°C</span><span>45°C</span><span>52°C</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 独立电量上限（5 种模式均独立生效） -->
+    <section class="card">
+      <div class="card-head row">
+        <h2>电量上限</h2>
+        <label class="switch">
+          <input type="checkbox" id="socStopEn">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+      <div class="slider-stack" id="socStopBox">
+        <div class="slider-group">
+          <div class="slider-head">
+            <span>停充电量</span>
+            <span class="val-pill warn" id="socStopVal">85 %</span>
+          </div>
+          <div class="mcg-slider warn" id="socStopSlider" data-min="60" data-max="98" data-value="85" role="slider" aria-label="停充电量">
+            <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+          </div>
+          <div class="slider-scale"><span>60%</span><span>75%</span><span>85%</span><span>98%</span></div>
+        </div>
+        <div class="slider-group">
+          <div class="slider-head">
+            <span>恢复电量</span>
+            <span class="val-pill ok" id="socResumeVal">80 %</span>
+          </div>
+          <div class="mcg-slider ok" id="socResumeSlider" data-min="50" data-max="95" data-value="80" role="slider" aria-label="恢复电量">
+            <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+          </div>
+          <div class="slider-scale"><span>50%</span><span>65%</span><span>80%</span><span>95%</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 公版 PPS & 电池解容 -->
+    <section class="card">
+      <div class="card-head row">
+        <div class="title-inline">
+          <h2>100W 公版 PPS 解锁</h2>
+          <span class="state-chip" id="ppsChip">--</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="freeppsEn">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="card-head row">
+        <div class="title-inline">
+          <h2>电池解容</h2>
+          <span class="state-chip" id="baaText">--</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="unlockEn">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+
+      <div class="card-head row sub-row">
+        <h3>云控屏蔽</h3>
+        <label class="switch">
+          <input type="checkbox" id="cloudEn">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+
+      <div class="sub-block">
+        <div class="slider-head">
+          <span>低电防锁容</span>
+          <span class="hint" id="pssStateText">--</span>
+        </div>
+        <div class="seg-group" id="pssSeg">
+          <button class="seg-btn" data-pss="dynamic" type="button">智能动态</button>
+          <button class="seg-btn" data-pss="always_disable" type="button">始终开启</button>
+          <button class="seg-btn" data-pss="off" type="button">关闭</button>
+        </div>
+        <div class="slider-group" id="pssSocBox">
+          <div class="slider-head">
+            <span>低电保护阈值</span>
+            <div class="inline-ctrl">
+              <span class="val-pill" id="pssSocVal">25 %</span>
+              <button class="mini-toggle" id="pssSocEditBtn" type="button">调整</button>
+            </div>
+          </div>
+          <div class="hidden" id="pssSocSliderWrap">
+            <div class="mcg-slider" id="pssSocSlider" data-min="15" data-max="35" data-value="25" role="slider" aria-label="低电保护阈值">
+              <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
+            </div>
+            <div class="slider-scale"><span>15%</span><span>22%</span><span>28%</span><span>35%</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 实验数据与曲线 -->
+    <section class="card">
+      <div class="card-head row">
+        <div class="title-inline">
+          <h2>实验数据与曲线</h2>
+          <span class="state-chip" id="csvCountChip">0 点</span>
+        </div>
+        <div class="switch-inline">
+          <span>采集数据</span>
+          <label class="switch">
+            <input type="checkbox" id="csvLogEn">
+            <span class="sw-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="data-actions">
+        <button class="chip-btn primary" id="plotBtn" type="button">画曲线</button>
+        <button class="chip-btn" id="exportCsvBtn" type="button">导出 CSV</button>
+        <button class="chip-btn danger-ghost" id="clearCsvBtn" type="button">清空</button>
+      </div>
+
+      <div class="charts-wrap hidden" id="chartsWrap">
+        <div class="chart-empty hidden" id="chartHint"></div>
+        <div class="chart-warn hidden" id="chartSocWarn"></div>
+
+        <div class="chart-block" id="powerChartBlock">
+          <div class="chart-head">
+            <h3>充电功率 - 时间曲线</h3>
+            <div class="chart-legend">
+              <span class="lg-item"><i class="lg-line accent"></i>实测</span>
+              <span class="lg-item"><i class="lg-line dash"></i>上限</span>
+            </div>
+          </div>
+          <div class="chart-stats">
+            <span class="stat-pill">平均 <strong id="pwrAvg">--</strong></span>
+            <span class="stat-pill">峰值 <strong id="pwrMax">--</strong></span>
+            <span class="stat-pill">时长 <strong id="pwrDur">--</strong></span>
+            <span class="stat-pill">电量 <strong id="pwrSoc">--</strong></span>
+          </div>
+          <div class="chart-svg-box" id="powerChart"></div>
+        </div>
+
+        <div class="chart-block" id="tempChartBlock">
+          <div class="chart-head">
+            <h3>电池温度 - 时间曲线</h3>
+            <div class="chart-legend">
+              <span class="lg-item"><i class="lg-line warn"></i>温度</span>
+            </div>
+          </div>
+          <div class="chart-stats">
+            <span class="stat-pill warn">最高 <strong id="tmpMax">--</strong></span>
+            <span class="stat-pill">最低 <strong id="tmpMin">--</strong></span>
+            <span class="stat-pill">温升 <strong id="tmpDelta">--</strong></span>
+          </div>
+          <div class="chart-svg-box" id="tempChart"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 自检与日志 -->
+    <section class="card">
+      <div class="card-head row">
+        <h2>自检与日志</h2>
+        <div class="mini-actions">
+          <button class="chip-btn" id="checkBtn" type="button">自检</button>
+          <button class="chip-btn" id="logBtn" type="button">日志</button>
+        </div>
+      </div>
+      <pre class="console hidden" id="consoleBox"></pre>
+    </section>
+
+    <footer class="footer">电池充电助手 v1.0.0(20261228.1) · HXP &amp; Gemini</footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
