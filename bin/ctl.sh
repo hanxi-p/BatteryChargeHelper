@@ -316,8 +316,11 @@ do_self_check() {
   _sc_ima=$(read_current_ma)
   _sc_plim=$(tr '\r\n' '  ' < "$CI/power_limit" 2>/dev/null | head -c 80)
   _sc_ilim=$(tr '\r\n' '  ' < "$CI/ichg_limit" 2>/dev/null | head -c 80)
+  _sc_me=$(tr '\r\n' '  ' < "$QC/mode_enable" 2>/dev/null | head -c 50)
+  _sc_sichg=$(read_num "$SC/smart_ichg" 0)
   echo "9. 充电实时诊断：协议=${_sc_proto} | apdo=${_sc_apdo}W | svid=${_sc_svid} | verify_process=${_sc_vp} | pd_verifed=${_sc_pd} | ${_sc_vmv}mV/${_sc_ima}mA"
   echo "   限流投票：power_limit=[${_sc_plim:-空}] | ichg_limit=[${_sc_ilim:-空}]"
+  echo "   快充通道：mode_enable=[${_sc_me:-无}] | smart_ichg=${_sc_sichg}"
   echo "   系统温控：sconfig=$(read_num "$TM_SCONFIG" NA) | charger_temp=$(read_num "$TM_CHG_TEMP" NA)"
 }
 

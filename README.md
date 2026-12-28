@@ -3,7 +3,7 @@
 受够了充电撞温度墙忽高忽低、后台乱锁停充？**电池充电助手**是一款完全开源、纯净、专注充电管理的 Root 模块（兼容 SukiSU Ultra / KernelSU / APatch / Magisk）。
 
 - **作者**：`HXP & Gemini`
-- **版本**：`v1.0.7-平滑开关与精准容量估算`
+- **版本**：`v1.0.8-修复MCA快充限流与诊断`
 - **开源协议**：MIT
 - **特色**：零系统分区修改、零闭源第三方二进制、全 GPU 合成 120Hz 防误触中文 WebUI
 
@@ -31,7 +31,8 @@
    - 精准区分快充切换投票与真实停充锁。
 4. **100W 公版 PD / PPS 解锁**
    - 原生联动高通 `pd_verifed`、`xm_power` MCA `strategy_pd_auth/verified`、玄戒 `subpmic-battery/pd_verifed` 与联发科 `usbpd_verifed` 节点。
-   - 插电后仅对第三方 PPS 充电器解锁验证节点（等待 `verify_process` 完成后执行，绝不预写或干扰原装 `2717` 充电器握手），拔电自动清理临时强制标记；支持 2S 串联双电芯电压读取与 `power_limit` 单通道限功（自动清理 `ichg_limit` 遗留投票防 mA/uA 单位冲突慢充）。
+   - 插电后仅对第三方 PPS 充电器解锁验证节点（等待 `verify_process` 完成后执行，绝不预写或干扰原装 `2717` 充电器握手），拔电自动清理临时强制标记；支持 2S 串联双电芯电压读取。
+   - **MCA 平台真实限流修复**：`power_limit` 写入后强制读回校验，若 HyperOS 3/4 MCA 平台静默忽略则返回为空，自动切换至 `ichg_limit` 精准控流 + 电荷泵协调（≤24W 经 `mode_enable` 切入 9V Buck 精准控功，>24W 恢复电荷泵并由 `smart_ichg` 闭环微调限流）；拔电与切换激进模式自动全量还原快充通道。自检第 9 项新增 `mode_enable` 与 `smart_ichg` 实时诊断。
 5. **电池解容与低电防锁容**
    - 去老化配置自动按系统查找顺序探测目标文件（兼容 `/odm/etc/charger`、`/vendor/etc/charger`、`/product/etc/charger`、`/system_ext/etc/charger`、`/my_product/etc/charger`，含多 `device/name` 属性与 `BAA_config_common.json` 兜底），支持 `nsenter` 及 `busybox nsenter` 切入 PID 1 全局命名空间挂载（sha256 + SELinux 校验与失败回滚）、云控隔离、`smart_fv=0` 电压保护；状态检测优先读取 `/proc/1/mounts`。
    - 若机型没有目标配置文件，界面会明确提示该机型无 BAA 锁容、无需挂载（并区分显示实时防降压守护状态）；若未挂载或权限受限，直接在「电池解容」下方给出解决办法。
@@ -58,7 +59,7 @@
 .\build.ps1
 ```
 
-输出产物：`dist\v1.0.7-平滑开关与精准容量估算.zip` 与 `dist\v1.0.7-平滑开关与精准容量估算.zip.sha256`。
+输出产物：`dist\v1.0.8-修复MCA快充限流与诊断.zip` 与 `dist\v1.0.8-修复MCA快充限流与诊断.zip.sha256`。
 
 ## 声明
 

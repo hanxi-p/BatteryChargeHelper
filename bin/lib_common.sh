@@ -510,7 +510,12 @@ chg_clear_limits() {
     echo "mcg buck 0" > "$CI/iin_limit" 2>/dev/null || true
   fi
   [ -w "$SC/smart_ichg" ] && echo 0 > "$SC/smart_ichg" 2>/dev/null || true
-  rm -f "$STATE/applied_w" "$STATE/applied_ma" "$STATE/applied_chan" 2>/dev/null
+  if [ -w "$QC/mode_enable" ]; then
+    echo "div4 1" > "$QC/mode_enable" 2>/dev/null || true
+    echo "div2 1" > "$QC/mode_enable" 2>/dev/null || true
+    echo "div1 1" > "$QC/mode_enable" 2>/dev/null || true
+  fi
+  rm -f "$STATE/applied_w" "$STATE/applied_ma" "$STATE/applied_chan" "$STATE/smart_delta_ma" 2>/dev/null
   return 0
 }
 
@@ -901,23 +906,37 @@ chg_apply_limit() {
   _ca_ok=0
   _ca_chan=""
 
+  # Tier 1: power_limit（强制读回校验，避免 HyperOS MCA 静默空操作）
   if [ -w "$CI/power_limit" ]; then
     if echo "bch buck $_ca_w" > "$CI/power_limit" 2>/dev/null && \
        echo "bch quick $_ca_w" > "$CI/power_limit" 2>/dev/null; then
       echo "bch wl_buck $_ca_w" > "$CI/power_limit" 2>/dev/null || true
       echo "bch wl_quick $_ca_w" > "$CI/power_limit" 2>/dev/null || true
-      _ca_ok=1
-      _ca_chan="power_limit"
-      # 仅使用单一限功通道，清理 ichg_limit 遗留投票避免单位差异（mA/uA）导致异常慢充
-      if [ -w "$CI/ichg_limit" ]; then
-        for _cl_t in buck quick wl_buck; do
-          echo "bch $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
-          echo "mcg $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
-        done
-      fi
+      _ca_plim=""
+      [ -r "$CI/power_limit" ] && _ca_plim=$(cat "$CI/power_limit" 2>/dev/null)
+      case "$_ca_plim" in
+        *bch*|*eff_client*)
+          _ca_ok=1
+          _ca_chan="power_limit"
+          # 仅使用单一限功通道，清理 ichg_limit 遗留投票避免单位差异（mA/uA）导致异常慢充
+          if [ -w "$CI/ichg_limit" ]; then
+            for _cl_t in buck quick wl_buck; do
+              echo "bch $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
+              echo "mcg $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
+            done
+          fi
+          ;;
+        *)
+          # 读回为空视为平台静默忽略，清理 bch 投票并回落至真实生效通道
+          for _cl_t in buck quick wl_buck wl_quick; do
+            echo "bch $_cl_t 0" > "$CI/power_limit" 2>/dev/null || true
+          done
+          ;;
+      esac
     fi
   fi
 
+  # Tier 2: ichg_limit 精准控流 + MCA 电荷泵协调（mode_enable / smart_ichg）
   if [ "$_ca_ok" = "0" ] && [ -w "$CI/ichg_limit" ]; then
     _ca_ichg_val="$_ca_ma"
     if [ -r "$CI/ichg_limit" ]; then
@@ -927,13 +946,67 @@ chg_apply_limit() {
       fi
     fi
     if echo "bch buck $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null; then
-      echo "bch quick $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null || true
       echo "bch wl_buck $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null || true
-      _ca_ok=1
-      _ca_chan="ichg_limit"
+      _ca_ilim_rb=""
+      [ -r "$CI/ichg_limit" ] && _ca_ilim_rb=$(cat "$CI/ichg_limit" 2>/dev/null)
+      case "$_ca_ilim_rb" in
+        *bch*|*eff_client*)
+          _ca_ok=1
+          _ca_chan="ichg_limit"
+          if [ "$_ca_w" -le 24 ]; then
+            # 低功率段（≤24W）：关闭 div4/div2 切入 9V Buck，由 bch buck 精准控流（误差 <1%）
+            if [ -w "$QC/mode_enable" ]; then
+              echo "div4 0" > "$QC/mode_enable" 2>/dev/null || true
+              echo "div2 0" > "$QC/mode_enable" 2>/dev/null || true
+              _ca_chan="ichg_limit+cp_buck"
+            fi
+            [ -w "$SC/smart_ichg" ] && echo 0 > "$SC/smart_ichg" 2>/dev/null || true
+            rm -f "$STATE/smart_delta_ma" 2>/dev/null
+          else
+            # 高功率段（>24W）：确保电荷泵已恢复开启
+            if [ -w "$QC/mode_enable" ]; then
+              _ca_me=$(cat "$QC/mode_enable" 2>/dev/null)
+              case "$_ca_me" in
+                *"div4_en=0"*|*"div2_en=0"*)
+                  echo "div4 1" > "$QC/mode_enable" 2>/dev/null || true
+                  echo "div2 1" > "$QC/mode_enable" 2>/dev/null || true
+                  echo "div1 1" > "$QC/mode_enable" 2>/dev/null || true
+                  ;;
+              esac
+            fi
+            # 18V PPS 闭环 smart_ichg (delta_ichg) 微调限流
+            if [ "$_ca_w" -lt 85 ] && [ -w "$SC/smart_ichg" ]; then
+              _cur_ma=$(abs_val "$(read_current_ma)")
+              _cur_delta=$(read_num "$SC/smart_ichg" 0)
+              if [ "$_cur_ma" -gt $((_ca_ma + 500)) ]; then
+                _step=$(( (_cur_ma - _ca_ma) / 2 ))
+                [ "$_step" -lt 500 ] && _step=500
+                [ "$_step" -gt 4000 ] && _step=4000
+                _new_delta=$((_cur_delta + _step))
+                [ "$_new_delta" -gt 15500 ] && _new_delta=15500
+                echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
+                printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
+                _ca_chan="ichg_limit+smart_ichg"
+              elif [ "$_cur_delta" -gt 0 ] && [ "$_cur_ma" -lt $((_ca_ma - 800)) ]; then
+                _new_delta=$((_cur_delta - 1000))
+                [ "$_new_delta" -lt 0 ] && _new_delta=0
+                echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
+                printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
+                [ "$_new_delta" -gt 0 ] && _ca_chan="ichg_limit+smart_ichg"
+              elif [ "$_cur_delta" -gt 0 ]; then
+                _ca_chan="ichg_limit+smart_ichg"
+              fi
+            elif [ -w "$SC/smart_ichg" ]; then
+              echo 0 > "$SC/smart_ichg" 2>/dev/null || true
+              rm -f "$STATE/smart_delta_ma" 2>/dev/null
+            fi
+          fi
+          ;;
+      esac
     fi
   fi
 
+  # Tier 3: 旧平台 smart_ichg 兜底
   if [ "$_ca_ok" = "0" ] && [ -w "$SC/smart_ichg" ]; then
     if echo "$_ca_ma" > "$SC/smart_ichg" 2>/dev/null; then
       _ca_ok=1

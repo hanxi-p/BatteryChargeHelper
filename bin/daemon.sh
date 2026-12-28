@@ -87,6 +87,7 @@ _daemon_loop() {
       LAST_CTRL_TS=0
       rm -f "$STATE/apply_fail_cnt" "$STATE/apply_backoff" "$STATE/last_write_ts" \
             "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/pps_bcast_key" 2>/dev/null
+      chg_clear_limits >/dev/null 2>&1 || true
       sh "$MODDIR/bin/pps_guard.sh" unplug >/dev/null 2>&1 || true
       if [ "$_mod_susp" != "1" ]; then
         rm -f "$STATE/soc_stopped" 2>/dev/null
@@ -217,6 +218,17 @@ _daemon_loop() {
             _dma=$(abs_val $((CALC_MA - _prev_ma)))
             if [ "$_prev_chan" = "unlimited" ] || [ "$_prev_w" = "-1" ] || [ "$_dw" -ge 2 ] || [ "$_dma" -ge 300 ]; then
               _need=1
+            elif [ "$CALC_W" -gt 24 ]; then
+              case "$_prev_chan" in
+                ichg_limit|ichg_limit+smart_ichg)
+                  _live_ma=$(abs_val "$(read_current_ma)")
+                  if [ "$_live_ma" -gt $((CALC_MA + 600)) ]; then
+                    _need=1
+                  elif [ "$(read_num "$SC/smart_ichg" 0)" -gt 0 ] && [ "$_live_ma" -lt $((CALC_MA - 800)) ]; then
+                    _need=1
+                  fi
+                  ;;
+              esac
             fi
           fi
 
