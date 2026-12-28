@@ -357,7 +357,7 @@ read_voltage_mv() {
     _rv=$((_rv / 1000))
   fi
   [ "$_rv" -lt 3000 ] && _rv=4200
-  [ "$_rv" -gt 5200 ] && _rv=4200
+  [ "$_rv" -gt 10500 ] && _rv=4200
   printf '%s\n' "$_rv"
 }
 
@@ -882,15 +882,29 @@ chg_apply_limit() {
       echo "bch wl_quick $_ca_w" > "$CI/power_limit" 2>/dev/null || true
       _ca_ok=1
       _ca_chan="power_limit"
+      # 仅使用单一限功通道，清理 ichg_limit 遗留投票避免单位差异（mA/uA）导致异常慢充
+      if [ -w "$CI/ichg_limit" ]; then
+        for _cl_t in buck quick wl_buck; do
+          echo "bch $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
+          echo "mcg $_cl_t 0" > "$CI/ichg_limit" 2>/dev/null || true
+        done
+      fi
     fi
   fi
 
-  if [ -w "$CI/ichg_limit" ]; then
-    if echo "bch buck $_ca_ma" > "$CI/ichg_limit" 2>/dev/null; then
-      echo "bch quick $_ca_ma" > "$CI/ichg_limit" 2>/dev/null || true
-      echo "bch wl_buck $_ca_ma" > "$CI/ichg_limit" 2>/dev/null || true
+  if [ "$_ca_ok" = "0" ] && [ -w "$CI/ichg_limit" ]; then
+    _ca_ichg_val="$_ca_ma"
+    if [ -r "$CI/ichg_limit" ]; then
+      _ca_cur_ichg=$(cat "$CI/ichg_limit" 2>/dev/null)
+      if printf '%s\n' "$_ca_cur_ichg" | grep -Eq '[0-9]{6,}'; then
+        _ca_ichg_val=$((_ca_ma * 1000))
+      fi
+    fi
+    if echo "bch buck $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null; then
+      echo "bch quick $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null || true
+      echo "bch wl_buck $_ca_ichg_val" > "$CI/ichg_limit" 2>/dev/null || true
       _ca_ok=1
-      _ca_chan="${_ca_chan:+$_ca_chan+}ichg_limit"
+      _ca_chan="ichg_limit"
     fi
   fi
 
@@ -1099,4 +1113,133 @@ therm_relax_restore() {
   fi
   rm -f "$STATE/therm_relaxed" "$STATE/orig_sconfig" 2>/dev/null
   bch_log "[系统温控] 已恢复系统默认温控（sconfig=${_tr_orig}）"
+}
+
+read_mah_node() {
+  _rm_v=$(read_num "$1" 0)
+  if [ "$_rm_v" -gt 100000 ]; then
+    _rm_v=$((_rm_v / 1000))
+  fi
+  if [ "$_rm_v" -lt 1000 ] || [ "$_rm_v" -gt 20000 ]; then
+    printf '0\n'
+  else
+    printf '%s\n' "$_rm_v"
+  fi
+}
+
+# 读取锁容前/解锁后容量对比（仅供参考，纯 POSIX 整数运算）
+read_cap_compare() {
+  CAP_DESIGN_MAH=0
+  CAP_FCC_MAH=0
+  CAP_QMAX_MAH=0
+  CAP_CYCLE=0
+  CAP_SOH=0
+  CAP_FV_MV=0
+  CAP_LOCKED_MAH=0
+  CAP_UNLOCKED_MAH=0
+  CAP_GAIN_MAH=0
+  CAP_BASIS=""
+
+  CAP_DESIGN_MAH=$(read_mah_node "$BAT/charge_full_design")
+  [ "$CAP_DESIGN_MAH" = "0" ] && CAP_DESIGN_MAH=$(read_mah_node /sys/class/xm_power/fg_master/design_capacity)
+
+  CAP_FCC_MAH=$(read_mah_node "$BAT/charge_full")
+  [ "$CAP_FCC_MAH" = "0" ] && CAP_FCC_MAH=$(read_mah_node /sys/class/xm_power/fg_master/charger_full)
+  [ "$CAP_FCC_MAH" = "0" ] && CAP_FCC_MAH=$(read_mah_node /sys/class/power_supply/bms/charge_full)
+
+  CAP_QMAX_MAH=$(read_mah_node /sys/class/xm_power/fg_master/qmax)
+
+  CAP_CYCLE=$(read_num "$BAT/cycle_count" 0)
+  [ "$CAP_CYCLE" = "0" ] && CAP_CYCLE=$(read_num /sys/class/xm_power/fg_master/cyclecount 0)
+  [ "$CAP_CYCLE" -lt 0 ] && CAP_CYCLE=0
+
+  CAP_SOH=$(read_num /sys/class/xm_power/fg_master/soh 0)
+  [ "$CAP_SOH" = "0" ] && CAP_SOH=$(read_num /sys/class/qcom-battery/soh 0)
+  if [ "$CAP_SOH" = "0" ] && [ "$CAP_FCC_MAH" -gt 0 ] && [ "$CAP_DESIGN_MAH" -gt 0 ]; then
+    CAP_SOH=$((CAP_FCC_MAH * 100 / CAP_DESIGN_MAH))
+  fi
+  if [ "$CAP_SOH" -lt 0 ] || [ "$CAP_SOH" -gt 120 ]; then
+    CAP_SOH=0
+  fi
+
+  _cc_fv_live=$(read_num "$FV_NODE" 0)
+  [ "$_cc_fv_live" -lt 0 ] && _cc_fv_live=0
+  _cc_fv_def=$(read_num "$STATE/fv_default" 0)
+  [ "$_cc_fv_def" -lt 0 ] && _cc_fv_def=0
+  CAP_FV_MV="$_cc_fv_live"
+  [ "$_cc_fv_def" -gt "$CAP_FV_MV" ] && CAP_FV_MV="$_cc_fv_def"
+
+  [ "$CAP_FCC_MAH" -gt 0 ] || return 0
+
+  _cc_unlock=$(cfg_get unlock_enable 1)
+  _cc_base_file="$PERSIST/cap_baseline_fcc"
+  _cc_base=0
+  if [ -r "$_cc_base_file" ]; then
+    _cc_base=$(read_mah_node "$_cc_base_file")
+  fi
+  if [ "$_cc_base" = "0" ]; then
+    ensure_dirs
+    printf '%s\n' "$CAP_FCC_MAH" > "$_cc_base_file" 2>/dev/null || true
+    _cc_base="$CAP_FCC_MAH"
+  elif [ "$_cc_unlock" = "0" ] && [ "$_cc_fv_live" -gt 0 ]; then
+    printf '%s\n' "$CAP_FCC_MAH" > "$_cc_base_file" 2>/dev/null || true
+    _cc_base="$CAP_FCC_MAH"
+  fi
+
+  _cc_ref="$CAP_DESIGN_MAH"
+  [ "$_cc_ref" -le 0 ] && _cc_ref="$CAP_FCC_MAH"
+  _cc_max_gain=$((_cc_ref * 12 / 100))
+  _cc_fv_gain=0
+  if [ "$CAP_FV_MV" -gt 0 ]; then
+    _cc_fv_gain=$((CAP_FCC_MAH * CAP_FV_MV * 14 / 10000))
+    [ "$_cc_fv_gain" -gt "$_cc_max_gain" ] && _cc_fv_gain="$_cc_max_gain"
+  fi
+
+  if [ "$_cc_unlock" = "1" ] && [ "$_cc_base" -gt 1000 ] && [ "$CAP_FCC_MAH" -gt $((_cc_base + 30)) ]; then
+    CAP_LOCKED_MAH="$_cc_base"
+    CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
+    CAP_BASIS="实测满充容量提升"
+  elif [ "$CAP_QMAX_MAH" -gt $((CAP_FCC_MAH + 20)) ]; then
+    CAP_LOCKED_MAH="$CAP_FCC_MAH"
+    CAP_UNLOCKED_MAH="$CAP_QMAX_MAH"
+    if [ "$CAP_DESIGN_MAH" -gt 0 ] && [ "$CAP_UNLOCKED_MAH" -gt "$CAP_DESIGN_MAH" ]; then
+      CAP_UNLOCKED_MAH="$CAP_DESIGN_MAH"
+    fi
+    if [ $((CAP_UNLOCKED_MAH - CAP_LOCKED_MAH)) -gt "$_cc_max_gain" ]; then
+      if [ "$_cc_fv_gain" -gt 0 ]; then
+        CAP_UNLOCKED_MAH=$((CAP_LOCKED_MAH + _cc_fv_gain))
+      else
+        CAP_UNLOCKED_MAH=$((CAP_LOCKED_MAH + _cc_max_gain))
+      fi
+    fi
+    if [ "$_cc_unlock" = "1" ]; then
+      if [ "$CAP_FV_MV" -gt 0 ]; then
+        CAP_BASIS="已拦截 -${CAP_FV_MV}mV，按电芯 Qmax 参考"
+      else
+        CAP_BASIS="按电芯 Qmax 参考"
+      fi
+    else
+      CAP_BASIS="未开启解容，开启后可参考释放"
+    fi
+  elif [ "$CAP_FV_MV" -gt 0 ]; then
+    if [ "$_cc_unlock" = "1" ] && [ "$_cc_fv_live" = "0" ]; then
+      CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
+      CAP_LOCKED_MAH=$((CAP_FCC_MAH - _cc_fv_gain))
+      CAP_BASIS="按已拦截 -${CAP_FV_MV}mV 推算"
+    else
+      CAP_LOCKED_MAH="$CAP_FCC_MAH"
+      CAP_UNLOCKED_MAH=$((CAP_FCC_MAH + _cc_fv_gain))
+      if [ "$CAP_DESIGN_MAH" -gt 0 ] && [ "$CAP_UNLOCKED_MAH" -gt "$CAP_DESIGN_MAH" ]; then
+        CAP_UNLOCKED_MAH="$CAP_DESIGN_MAH"
+      fi
+      CAP_BASIS="按当前降压 -${CAP_FV_MV}mV 推算"
+    fi
+  else
+    CAP_LOCKED_MAH="$CAP_FCC_MAH"
+    CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
+    CAP_BASIS="当前未检测到降压锁容"
+  fi
+
+  CAP_GAIN_MAH=$((CAP_UNLOCKED_MAH - CAP_LOCKED_MAH))
+  [ "$CAP_GAIN_MAH" -lt 0 ] && CAP_GAIN_MAH=0
 }

@@ -6,7 +6,7 @@ CONF=$PERSIST/settings.conf
 STATE=$PERSIST/state
 
 ui_print "****************************************"
-ui_print "  电池充电助手 v1.0.4-界面状态与链接优化"
+ui_print "  电池充电助手 v1.0.5-容量对比与快充兼容修复"
 ui_print "  author: HXP & Gemini"
 ui_print "****************************************"
 

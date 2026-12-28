@@ -11,6 +11,9 @@
     profile: 'balanced',
     pss_mode: 'dynamic'
   };
+  var consoleMode = '';
+  var logPinBottom = true;
+  var logAutoScrolling = false;
 
   function $(id) { return document.getElementById(id); }
 
@@ -302,12 +305,20 @@
     $('currentMa').textContent = (negSign && curNum > 0 ? '-' : '') + curNum + ' mA';
     $('voltageV').textContent = (Number(d.voltage_mv || 0) / 1000).toFixed(2) + ' V';
     $('tempC').textContent = (Number(d.temp_deci || 0) / 10).toFixed(1) + ' °C';
-    if (d.cap_unlimited === '1') {
-      $('capW').textContent = '全速';
+    if (isCharging) {
+      if (d.cap_unlimited === '1') {
+        $('capW').textContent = '上限 全速';
+      } else if (d.cap_max_w) {
+        $('capW').textContent = '上限 ' + (d.cap_w || '--') + '/' + d.cap_max_w + 'W';
+      } else {
+        $('capW').textContent = '上限 ' + (d.cap_w || '--') + 'W';
+      }
+    } else if (d.cap_unlimited === '1') {
+      $('capW').textContent = '上限 全速';
     } else if (d.cap_max_w) {
-      $('capW').textContent = (d.cap_w || '--') + '/' + d.cap_max_w + 'W';
+      $('capW').textContent = '上限 ' + d.cap_max_w + 'W';
     } else {
-      $('capW').textContent = (d.cap_w || '--') + ' W';
+      $('capW').textContent = '上限 ' + (d.cap_w || '--') + 'W';
     }
 
     var batStEl = $('batStatus');
@@ -323,34 +334,63 @@
     }
 
     var protoEl = $('protoInfo');
-    if (!isPlugged || isDischarging) {
+    var showProto = isPlugged && !isDischarging;
+    if (!showProto) {
       protoEl.textContent = '';
       protoEl.classList.add('hidden');
     } else {
       protoEl.textContent = '协议：' + (d.real_type || '--') + (Number(d.power_max_w || 0) > 0 ? (' · ' + d.power_max_w + 'W') : '');
       protoEl.classList.remove('hidden');
     }
-    $('capReasonInfo').textContent = d.cap_reason || '--';
+
+    var reasonEl = $('capReasonInfo');
+    var showReason = isCharging && !!d.cap_reason;
+    if (!showReason) {
+      reasonEl.textContent = '';
+      reasonEl.classList.add('hidden');
+    } else {
+      reasonEl.textContent = d.cap_reason;
+      reasonEl.classList.remove('hidden');
+    }
+    var metaLine = $('metaLine');
+    if (metaLine) {
+      metaLine.classList.toggle('hidden', !showProto && !showReason);
+    }
+
+    var cmpBox = $('capCompareBox');
+    var fccMah = Number(d.cap_fcc_mah || 0);
+    if (cmpBox) {
+      if (fccMah > 0) {
+        var lockedMah = Number(d.cap_locked_mah || fccMah);
+        var unlockedMah = Number(d.cap_unlocked_mah || fccMah);
+        var gainMah = Number(d.cap_gain_mah || 0);
+        var deltaEl = $('capCmpDelta');
+        $('capLockedVal').textContent = lockedMah + ' mAh';
+        $('capUnlockedVal').textContent = unlockedMah + ' mAh';
+        if (gainMah > 0 && lockedMah > 0) {
+          var pct = (gainMah * 100 / lockedMah).toFixed(1);
+          deltaEl.textContent = '+' + gainMah + ' mAh (+' + pct + '%)';
+          deltaEl.className = 'cap-cmp-delta ok';
+        } else {
+          deltaEl.textContent = '当前未锁容';
+          deltaEl.className = 'cap-cmp-delta';
+        }
+        var subParts = [];
+        if (Number(d.cap_design_mah || 0) > 0) subParts.push('出厂 ' + d.cap_design_mah + 'mAh');
+        if (Number(d.cap_cycle || 0) > 0) subParts.push('循环 ' + d.cap_cycle + '次');
+        if (Number(d.cap_soh || 0) > 0) subParts.push('健康度 ' + d.cap_soh + '%');
+        if (d.cap_basis) subParts.push(d.cap_basis);
+        $('capCmpSub').textContent = subParts.join(' · ');
+        cmpBox.classList.remove('hidden');
+      } else {
+        cmpBox.classList.add('hidden');
+      }
+    }
 
     $('suspendAlert').classList.toggle('hidden', !isSusp);
     $('daemonAlert').classList.toggle('hidden', d.daemon_running === '1');
     if (isSusp) {
       $('suspendTitle').textContent = '充电暂停：' + pauseReason;
-    }
-
-    var badge = $('statusBadge');
-    badge.className = 'badge';
-    if (d.daemon_running !== '1') {
-      badge.textContent = '守护未启';
-      badge.classList.add('warn');
-    } else if (isPaused) {
-      badge.textContent = '充电暂停';
-      badge.classList.add('danger');
-    } else if (isCharging) {
-      badge.textContent = '充电中';
-      badge.classList.add('ok');
-    } else {
-      badge.textContent = '耗电中';
     }
 
     var baaEl = $('baaText');
@@ -706,12 +746,32 @@
     });
   }
 
+  function renderLogText(text, forceBottom) {
+    var box = $('consoleBox');
+    if (!box) return;
+    box.textContent = text;
+    if (forceBottom || logPinBottom) {
+      logAutoScrolling = true;
+      requestAnimationFrame(function () {
+        box.scrollTop = box.scrollHeight;
+        logAutoScrolling = false;
+      });
+    }
+  }
+
   function refresh() {
     if (!hasBridge() || document.hidden || activeDrags > 0 || inflight > 0) return;
     ctl('status', false).then(function (r) {
       if (activeDrags > 0 || inflight > 0) return;
       if (r.errno === 0 && r.stdout) renderStatus(parseKV(r.stdout));
     });
+    var box = $('consoleBox');
+    if (consoleMode === 'logs' && box && !box.classList.contains('hidden')) {
+      ctl('logs', false).then(function (r) {
+        if (consoleMode !== 'logs' || box.classList.contains('hidden')) return;
+        if (r.errno === 0) renderLogText(r.stdout || '暂无日志', false);
+      });
+    }
   }
 
   function bindEvents() {
@@ -917,27 +977,48 @@
       });
     });
 
+    $('consoleBox').addEventListener('scroll', function () {
+      if (consoleMode !== 'logs' || logAutoScrolling) return;
+      var box = $('consoleBox');
+      logPinBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) <= 16;
+    }, { passive: true });
+
     $('exportCsvBtn').addEventListener('click', function () {
       var box = $('consoleBox');
+      consoleMode = 'export';
       box.classList.remove('hidden');
       box.textContent = '正在导出 CSV...';
+      box.scrollTop = 0;
       ctl('export_csv', false).then(function (r) {
+        if (consoleMode !== 'export') return;
         box.textContent = r.stdout || r.stderr || '导出失败';
+        box.scrollTop = 0;
         toast(r.errno === 0 ? '已尝试导出至 Download' : '导出失败');
       });
     });
 
     $('checkBtn').addEventListener('click', function () {
       var box = $('consoleBox');
+      consoleMode = 'check';
       box.classList.remove('hidden');
       box.textContent = '正在自检...';
-      ctl('self_check', false).then(function (r) { box.textContent = r.stdout || r.stderr || '无输出'; });
+      box.scrollTop = 0;
+      ctl('self_check', false).then(function (r) {
+        if (consoleMode !== 'check') return;
+        box.textContent = r.stdout || r.stderr || '无输出';
+        box.scrollTop = 0;
+      });
     });
     $('logBtn').addEventListener('click', function () {
       var box = $('consoleBox');
+      consoleMode = 'logs';
+      logPinBottom = true;
       box.classList.remove('hidden');
       box.textContent = '正在读取...';
-      ctl('logs', false).then(function (r) { box.textContent = r.stdout || r.stderr || '暂无日志'; });
+      ctl('logs', false).then(function (r) {
+        if (consoleMode !== 'logs') return;
+        renderLogText(r.stdout || r.stderr || '暂无日志', true);
+      });
     });
 
     var ghLink = $('githubLink');

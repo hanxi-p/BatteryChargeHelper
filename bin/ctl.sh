@@ -40,6 +40,7 @@ print_status() {
   _mod_susp=$(read_num "$STATE/module_suspended" 0)
 
   calc_target
+  read_cap_compare
 
   _d_run=0; pid_file_alive "$STATE/daemon.pid" && _d_run=1
   _fv_run=0; pid_file_alive "$STATE/fv_guard.pid" && _fv_run=1
@@ -124,6 +125,16 @@ print_status() {
   printf 'csv_soc_end=%s\n' "$_csv_soc_end"
   printf 'therm_relax_enable=%s\n' "$(cfg_get therm_relax_enable 0)"
   printf 'therm_relaxed=%s\n' "$([ -f "$STATE/therm_relaxed" ] && echo 1 || echo 0)"
+  printf 'cap_design_mah=%s\n' "$CAP_DESIGN_MAH"
+  printf 'cap_fcc_mah=%s\n' "$CAP_FCC_MAH"
+  printf 'cap_qmax_mah=%s\n' "$CAP_QMAX_MAH"
+  printf 'cap_cycle=%s\n' "$CAP_CYCLE"
+  printf 'cap_soh=%s\n' "$CAP_SOH"
+  printf 'cap_fv_mv=%s\n' "$CAP_FV_MV"
+  printf 'cap_locked_mah=%s\n' "$CAP_LOCKED_MAH"
+  printf 'cap_unlocked_mah=%s\n' "$CAP_UNLOCKED_MAH"
+  printf 'cap_gain_mah=%s\n' "$CAP_GAIN_MAH"
+  printf 'cap_basis=%s\n' "$CAP_BASIS"
 }
 
 print_summary() {
@@ -177,6 +188,7 @@ print_summary() {
   fi
   _p_cn=$(profile_cn "$(cfg_get profile balanced)")
   calc_target
+  read_cap_compare
   baa_diagnose
   case "$BAA_STATE" in
     active) _baa_cn="已生效" ;;
@@ -185,14 +197,21 @@ print_summary() {
     fail) _baa_cn="挂载受限" ;;
     *) _baa_cn="未挂载（需开关一次）" ;;
   esac
-  echo "=== 电池充电助手 v1.0.4-界面状态与链接优化 ==="
+  echo "=== 电池充电助手 v1.0.5-容量对比与快充兼容修复 ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
     echo "设备: $DEV_CODE | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   fi
   echo "状态: ${_s_state_cn} | 实时: ${_s_w_disp} | ${_s_i_disp} | ${_s_vmv}mV"
-  echo "模式: ${_p_cn} | 当前上限: $([ "$CALC_UNLIMITED" = "1" ] && echo "全速（${CALC_CAP_REASON}）" || echo "${CALC_W}W/${CALC_MAX_W}W（${CALC_CAP_REASON}）")"
+  if [ "$_s_state_cn" = "充电中" ]; then
+    echo "模式: ${_p_cn} | 当前上限: $([ "$CALC_UNLIMITED" = "1" ] && echo "全速（${CALC_CAP_REASON}）" || echo "${CALC_W}W/${CALC_MAX_W}W（${CALC_CAP_REASON}）")"
+  else
+    echo "模式: ${_p_cn}（峰值 $([ "$CALC_UNLIMITED" = "1" ] && echo "全速" || echo "${CALC_MAX_W}W")）"
+  fi
+  if [ "$CAP_FCC_MAH" -gt 0 ]; then
+    echo "容量参考: 锁容前 ${CAP_LOCKED_MAH}mAh -> 解锁后 ${CAP_UNLOCKED_MAH}mAh（+${CAP_GAIN_MAH}mAh，仅供参考）"
+  fi
   echo "电量上限: $([ "$(cfg_get soc_stop_enable 0)" = "1" ] && echo "开（停$(cfg_get soc_stop_pct 85)% / 恢$(cfg_get soc_resume_pct 80)%）" || echo "关")"
   echo "公版PPS: $([ "$(cfg_get freepps_enable 1)" = "1" ] && echo "开" || echo "关") | 电池解容: ${_baa_cn}"
   echo "后台守护: $(pid_file_alive "$STATE/daemon.pid" && echo "运行中" || echo "未启动") | 低电防锁容: $([ "$(pss_state)" = "disabled" ] && echo "保护生效中" || echo "待命中")"
@@ -276,6 +295,22 @@ do_self_check() {
   fi
   echo "7. 实验数据：采集$([ "$(cfg_get csv_log_enable 0)" = "1" ] && echo '开启' || echo '关闭') | 已记录 ${_csv_cnt} 条 CSV 样本（上限 ${CSV_MAX_LINES} 条）"
   echo "8. 生效通道：$(read_str "$STATE/applied_chan" "暂无")"
+  _sc_proto=$(read_protocol_cn)
+  _sc_apdo=$(read_num /sys/class/xm_power/typec/apdo_max 0)
+  [ "$_sc_apdo" -le 0 ] 2>/dev/null && _sc_apdo=$(read_num /sys/class/qcom-battery/apdo_max 0)
+  _sc_svid=$(read_str /sys/class/xm_power/typec/strategy_pd_auth/adapter_svid "")
+  [ -n "$_sc_svid" ] || _sc_svid=$(read_str /sys/class/qcom-battery/adapter_svid "无")
+  _sc_vp=$(read_num /sys/class/xm_power/typec/strategy_pd_auth/verify_process -1)
+  _sc_pd=$(read_num "$PD_QCOM" -1)
+  [ "$_sc_pd" = "-1" ] && _sc_pd=$(read_num "$PD_XM" -1)
+  [ "$_sc_pd" = "-1" ] && _sc_pd=$(read_num "$PD_SUBPMIC" -1)
+  [ "$_sc_pd" = "-1" ] && _sc_pd=$(read_num "$PD_MTK" -1)
+  _sc_vmv=$(read_voltage_mv)
+  _sc_ima=$(read_current_ma)
+  _sc_plim=$(tr '\r\n' '  ' < "$CI/power_limit" 2>/dev/null | head -c 80)
+  _sc_ilim=$(tr '\r\n' '  ' < "$CI/ichg_limit" 2>/dev/null | head -c 80)
+  echo "9. 充电实时诊断：协议=${_sc_proto} | apdo=${_sc_apdo}W | svid=${_sc_svid} | verify_process=${_sc_vp} | pd_verifed=${_sc_pd} | ${_sc_vmv}mV/${_sc_ima}mA"
+  echo "   限流投票：power_limit=[${_sc_plim:-空}] | ichg_limit=[${_sc_ilim:-空}]"
 }
 
 case "$1" in

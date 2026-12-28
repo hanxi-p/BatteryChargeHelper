@@ -11,9 +11,8 @@
     <header class="topbar">
       <div>
         <h1>电池充电助手</h1>
-        <p class="subtitle"><span id="devCode">--</span> · v1.0.4-界面状态与链接优化</p>
+        <p class="subtitle" id="devCode">--</p>
       </div>
-      <div class="badge" id="statusBadge">读取中</div>
     </header>
 
     <div class="banner hidden" id="bridgeBanner">
@@ -45,18 +44,32 @@
         </div>
         <div class="hero-soc">
           <div class="soc-num"><span id="socPct">--</span>%</div>
-          <div class="soc-sub" id="batStatus">--</div>
+          <div class="soc-meta">
+            <span class="soc-sub" id="batStatus">--</span>
+            <span class="soc-cap" id="capW">上限 --</span>
+          </div>
         </div>
       </div>
       <div class="metrics">
         <div class="metric"><span>电流</span><strong id="currentMa">-- mA</strong></div>
         <div class="metric"><span>电压</span><strong id="voltageV">-- V</strong></div>
         <div class="metric"><span>温度</span><strong id="tempC">-- °C</strong></div>
-        <div class="metric"><span>上限</span><strong id="capW">-- W</strong></div>
       </div>
-      <div class="meta-line">
+      <div class="meta-line" id="metaLine">
         <span id="protoInfo">协议：--</span>
         <span class="cap-reason" id="capReasonInfo">--</span>
+      </div>
+      <div class="cap-compare hidden" id="capCompareBox">
+        <div class="cap-cmp-head">
+          <span>容量对比（仅供参考）</span>
+          <span class="cap-cmp-delta" id="capCmpDelta">--</span>
+        </div>
+        <div class="cap-cmp-row">
+          <div class="cap-cmp-item"><span>锁容前</span><strong id="capLockedVal">-- mAh</strong></div>
+          <span class="cap-cmp-arrow">→</span>
+          <div class="cap-cmp-item unlock"><span>解锁后</span><strong id="capUnlockedVal">-- mAh</strong></div>
+        </div>
+        <div class="cap-cmp-sub" id="capCmpSub">--</div>
       </div>
     </section>
 
@@ -318,7 +331,7 @@
     </section>
 
     <footer class="footer">
-      <div>电池充电助手 v1.0.4-界面状态与链接优化 · HXP &amp; Gemini</div>
+      <div>电池充电助手 v1.0.5-容量对比与快充兼容修复 · HXP &amp; Gemini</div>
       <a class="footer-link" id="githubLink" href="https://github.com/hanxi-p/BatteryChargeHelper" target="_blank" rel="noopener">GitHub 开源项目 · hanxi-p/BatteryChargeHelper</a>
     </footer>
   </div>

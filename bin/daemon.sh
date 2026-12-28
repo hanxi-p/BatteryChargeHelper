@@ -87,12 +87,13 @@ _daemon_loop() {
       LAST_CTRL_TS=0
       rm -f "$STATE/apply_fail_cnt" "$STATE/apply_backoff" "$STATE/last_write_ts" \
             "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/pps_bcast_key" 2>/dev/null
+      sh "$MODDIR/bin/pps_guard.sh" unplug >/dev/null 2>&1 || true
       if [ "$_mod_susp" != "1" ]; then
         rm -f "$STATE/soc_stopped" 2>/dev/null
         bch_log "[充电状态] 检测到充电器已拔出，已重置平滑控温与限流状态"
       fi
-    elif [ "$_usb_on" = "0" ] && [ "$_wls_on" = "0" ] && [ -f "$STATE/pps_bcast_key" ]; then
-      rm -f "$STATE/pps_bcast_key" 2>/dev/null
+    elif [ "$_usb_on" = "0" ] && [ "$_wls_on" = "0" ] && { [ -f "$STATE/pps_bcast_key" ] || [ -f "$STATE/pps_forced" ]; }; then
+      sh "$MODDIR/bin/pps_guard.sh" unplug >/dev/null 2>&1 || true
     fi
     LAST_PLUGGED="$_plugged"
 
