@@ -181,7 +181,7 @@ _daemon_loop() {
     # 系统温控放宽（激进高危关闭温控，或全档位可选放宽系统亮屏限流）
     if [ "$PP_PROF" = "aggressive" ] && [ "$(cfg_get therm_relax_enable 0)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
       therm_relax_apply aggressive
-    elif [ "$(cfg_get screen_therm_relax_enable 0)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
+    elif [ "$(cfg_get screen_therm_relax_enable 1)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
       therm_relax_apply screen
     else
       therm_relax_restore

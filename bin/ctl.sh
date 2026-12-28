@@ -124,7 +124,8 @@ print_status() {
   printf 'csv_soc_start=%s\n' "$_csv_soc_start"
   printf 'csv_soc_end=%s\n' "$_csv_soc_end"
   printf 'therm_relax_enable=%s\n' "$(cfg_get therm_relax_enable 0)"
-  printf 'screen_therm_relax_enable=%s\n' "$(cfg_get screen_therm_relax_enable 0)"
+  printf 'screen_therm_relax_enable=%s\n' "$(cfg_get screen_therm_relax_enable 1)"
+  printf 'smooth_enable=%s\n' "$(cfg_get smooth_enable 1)"
   printf 'therm_relaxed=%s\n' "$([ -f "$STATE/therm_relaxed" ] && echo 1 || echo 0)"
   printf 'cap_design_mah=%s\n' "$CAP_DESIGN_MAH"
   printf 'cap_fcc_mah=%s\n' "$CAP_FCC_MAH"
@@ -135,6 +136,7 @@ print_status() {
   printf 'cap_locked_mah=%s\n' "$CAP_LOCKED_MAH"
   printf 'cap_unlocked_mah=%s\n' "$CAP_UNLOCKED_MAH"
   printf 'cap_gain_mah=%s\n' "$CAP_GAIN_MAH"
+  printf 'cap_mode=%s\n' "$CAP_MODE"
   printf 'cap_basis=%s\n' "$CAP_BASIS"
 }
 
@@ -198,7 +200,7 @@ print_summary() {
     fail) _baa_cn="挂载受限" ;;
     *) _baa_cn="未挂载（需开关一次）" ;;
   esac
-  echo "=== 电池充电助手 v1.0.6-放宽亮屏限流与界面优化 ==="
+  echo "=== 电池充电助手 v1.0.7-平滑开关与精准容量估算 ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
@@ -211,7 +213,11 @@ print_summary() {
     echo "模式: ${_p_cn}（峰值 $([ "$CALC_UNLIMITED" = "1" ] && echo "全速" || echo "${CALC_MAX_W}W")）"
   fi
   if [ "$CAP_FCC_MAH" -gt 0 ]; then
-    echo "容量参考: 锁容前 ${CAP_LOCKED_MAH}mAh -> 解锁后 ${CAP_UNLOCKED_MAH}mAh（+${CAP_GAIN_MAH}mAh，仅供参考）"
+    if [ "$CAP_MODE" = "measured" ]; then
+      echo "容量参考: 锁容前 ${CAP_LOCKED_MAH}mAh -> 实测解锁后 ${CAP_UNLOCKED_MAH}mAh（+${CAP_GAIN_MAH}mAh，仅供参考）"
+    else
+      echo "容量参考: 当前满充 ${CAP_LOCKED_MAH}mAh -> 预计解锁 ${CAP_UNLOCKED_MAH}mAh（+${CAP_GAIN_MAH}mAh，仅供参考）"
+    fi
   fi
   echo "电量上限: $([ "$(cfg_get soc_stop_enable 0)" = "1" ] && echo "开（停$(cfg_get soc_stop_pct 85)% / 恢$(cfg_get soc_resume_pct 80)%）" || echo "关")"
   echo "公版PPS: $([ "$(cfg_get freepps_enable 1)" = "1" ] && echo "开" || echo "关") | 电池解容: ${_baa_cn}"
@@ -312,6 +318,7 @@ do_self_check() {
   _sc_ilim=$(tr '\r\n' '  ' < "$CI/ichg_limit" 2>/dev/null | head -c 80)
   echo "9. 充电实时诊断：协议=${_sc_proto} | apdo=${_sc_apdo}W | svid=${_sc_svid} | verify_process=${_sc_vp} | pd_verifed=${_sc_pd} | ${_sc_vmv}mV/${_sc_ima}mA"
   echo "   限流投票：power_limit=[${_sc_plim:-空}] | ichg_limit=[${_sc_ilim:-空}]"
+  echo "   系统温控：sconfig=$(read_num "$TM_SCONFIG" NA) | charger_temp=$(read_num "$TM_CHG_TEMP" NA)"
 }
 
 case "$1" in
@@ -402,7 +409,7 @@ case "$1" in
     _v=$(norm_profile "$2")
     cfg_set profile "$_v" || exit 1
     rm -f "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/temp_stopped" 2>/dev/null
-    [ "$_v" != "aggressive" ] && [ "$(cfg_get screen_therm_relax_enable 0)" != "1" ] && therm_relax_restore
+    [ "$_v" != "aggressive" ] && [ "$(cfg_get screen_therm_relax_enable 1)" != "1" ] && therm_relax_restore
     if [ "$(cat "$STATE/soc_stopped" 2>/dev/null)" != "1" ] && chg_is_user_suspended; then
       chg_suspend_set 0 "mode_switch" >/dev/null 2>&1 || true
     fi
@@ -414,7 +421,7 @@ case "$1" in
     _en="$2"; case "$_en" in 1) _en=1 ;; *) _en=0 ;; esac
     cfg_set therm_relax_enable "$_en" || exit 1
     if [ "$_en" = "0" ]; then
-      [ "$(cfg_get screen_therm_relax_enable 0)" != "1" ] && therm_relax_restore
+      [ "$(cfg_get screen_therm_relax_enable 1)" != "1" ] && therm_relax_restore
       bch_log "[设置] 激进档关闭温控已关闭，已恢复温控策略"
     else
       rm -f "$STATE/temp_stopped" 2>/dev/null
@@ -436,6 +443,18 @@ case "$1" in
       bch_log "[设置] 已关闭放宽系统亮屏限流，已恢复系统默认温控"
     else
       bch_log "[设置] 已开启放宽系统亮屏限流（保留本模块控温与高温停充）"
+    fi
+    kick_daemon
+    echo "OK"
+    ;;
+  set_smooth)
+    _en="$2"; case "$_en" in 1) _en=1 ;; *) _en=0 ;; esac
+    cfg_set smooth_enable "$_en" || exit 1
+    rm -f "$STATE/therm_trim_w" "$STATE/smooth_w" 2>/dev/null
+    if [ "$_en" = "1" ]; then
+      bch_log "[设置] 已开启自动档平滑控温"
+    else
+      bch_log "[设置] 已关闭自动档平滑控温（按档位峰值固定输出，保留 53°C 兜底）"
     fi
     kick_daemon
     echo "OK"
@@ -567,7 +586,7 @@ case "$1" in
     echo "OK"
     ;;
   *)
-    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|init_runtime|set_profile|set_therm_relax|set_screen_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
+    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|init_runtime|set_profile|set_smooth|set_therm_relax|set_screen_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
     exit 1
     ;;
 esac

@@ -226,7 +226,8 @@ pss_mode=dynamic
 pss_low_soc=25
 csv_log_enable=0
 therm_relax_enable=0
-screen_therm_relax_enable=0
+screen_therm_relax_enable=1
+smooth_enable=1
 EOF
       mv -f "$CONF.tmp" "$CONF" 2>/dev/null
     fi
@@ -253,7 +254,8 @@ cfg_load() {
   CFG_pss_low_soc=25
   CFG_csv_log_enable=0
   CFG_therm_relax_enable=0
-  CFG_screen_therm_relax_enable=0
+  CFG_screen_therm_relax_enable=1
+  CFG_smooth_enable=1
 
   [ -r "$CONF" ] || return 0
   while IFS='=' read -r _cl_k _cl_v || [ -n "$_cl_k" ]; do
@@ -275,6 +277,7 @@ cfg_load() {
       csv_log_enable) CFG_csv_log_enable="$_cl_v" ;;
       therm_relax_enable) CFG_therm_relax_enable="$_cl_v" ;;
       screen_therm_relax_enable) CFG_screen_therm_relax_enable="$_cl_v" ;;
+      smooth_enable) CFG_smooth_enable="$_cl_v" ;;
     esac
   done < "$CONF"
 }
@@ -300,6 +303,7 @@ cfg_get() {
     csv_log_enable) printf '%s\n' "${CFG_csv_log_enable:-$_cg_def}"; return 0 ;;
     therm_relax_enable) printf '%s\n' "${CFG_therm_relax_enable:-$_cg_def}"; return 0 ;;
     screen_therm_relax_enable) printf '%s\n' "${CFG_screen_therm_relax_enable:-$_cg_def}"; return 0 ;;
+    smooth_enable) printf '%s\n' "${CFG_smooth_enable:-$_cg_def}"; return 0 ;;
   esac
   [ -r "$CONF" ] || { printf '%s\n' "$_cg_def"; return 0; }
   _cg_v=$(grep "^${_cg_k}=" "$CONF" 2>/dev/null | tail -n 1)
@@ -529,16 +533,25 @@ _profile_params() {
       PP_MAX_W=25; PP_MIN_W=12; PP_T_WARN=320; PP_T_TARGET=355; PP_SS=90; PP_SFLOOR=75
       PP_PRED_K=3; PP_SLEW_DOWN=8; PP_SLEW_UP=1; PP_STEP_LO=3; PP_STEP_MID=5; PP_STEP_HI=7
       PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      if [ "$(cfg_get smooth_enable 1)" != "1" ]; then
+        PP_NO_THERM=1; PP_PRED_K=0; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
+      fi
       ;;
     balanced)
       PP_MAX_W=40; PP_MIN_W=18; PP_T_WARN=360; PP_T_TARGET=400; PP_SS=90; PP_SFLOOR=75
       PP_PRED_K=2; PP_SLEW_DOWN=6; PP_SLEW_UP=2; PP_STEP_LO=2; PP_STEP_MID=4; PP_STEP_HI=6
       PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      if [ "$(cfg_get smooth_enable 1)" != "1" ]; then
+        PP_NO_THERM=1; PP_PRED_K=0; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
+      fi
       ;;
     fast)
       PP_MAX_W=65; PP_MIN_W=22; PP_T_WARN=400; PP_T_TARGET=445; PP_SS=90; PP_SFLOOR=75
       PP_PRED_K=1; PP_SLEW_DOWN=4; PP_SLEW_UP=3; PP_STEP_LO=2; PP_STEP_MID=3; PP_STEP_HI=5
       PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      if [ "$(cfg_get smooth_enable 1)" != "1" ]; then
+        PP_NO_THERM=1; PP_PRED_K=0; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
+      fi
       ;;
     aggressive)
       PP_MAX_W=100; PP_MIN_W=100; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
@@ -627,7 +640,7 @@ smooth_thermal_step() {
 
   _base_wattage "$_st_soc" "$_st_vmv"
 
-  # 手动模式且关闭温控停充：固定功率上限，不做温控预判降功
+  # 固定功率模式（手动关闭温控停充，或自动档关闭平滑控温）
   if [ "$PP_NO_THERM" = "1" ]; then
     printf '0\n' > "$STATE/therm_trim_w" 2>/dev/null
     printf '%s\n' "$BW_W" > "$STATE/smooth_w" 2>/dev/null
@@ -640,8 +653,13 @@ smooth_thermal_step() {
     CALC_PCT="$BW_PCT"
     CALC_UNLIMITED=0
     CALC_REASON_CN="$(profile_cn "$PP_PROF")模式"
-    CALC_CAP_REASON="手动固定功率"
-    CALC_SMOOTH_NOTE="手动模式固定功率上限"
+    if [ "$PP_PROF" = "manual" ]; then
+      CALC_CAP_REASON="手动固定功率"
+      CALC_SMOOTH_NOTE="手动模式固定功率上限"
+    else
+      CALC_CAP_REASON="固定峰值功率"
+      CALC_SMOOTH_NOTE="已关闭平滑控温，按档位峰值固定输出"
+    fi
     return 0
   fi
 
@@ -766,7 +784,11 @@ calc_target() {
     CALC_PCT=100
     CALC_UNLIMITED=0
     CALC_REASON_CN="$(profile_cn "$PP_PROF")模式"
-    CALC_CAP_REASON="手动固定功率"
+    if [ "$PP_PROF" = "manual" ]; then
+      CALC_CAP_REASON="手动固定功率"
+    else
+      CALC_CAP_REASON="固定峰值功率"
+    fi
     return 0
   fi
 
@@ -1147,6 +1169,7 @@ read_cap_compare() {
   CAP_LOCKED_MAH=0
   CAP_UNLOCKED_MAH=0
   CAP_GAIN_MAH=0
+  CAP_MODE="none"
   CAP_BASIS=""
 
   CAP_DESIGN_MAH=$(read_mah_node "$BAT/charge_full_design")
@@ -1197,53 +1220,36 @@ read_cap_compare() {
 
   _cc_ref="$CAP_DESIGN_MAH"
   [ "$_cc_ref" -le 0 ] && _cc_ref="$CAP_FCC_MAH"
-  _cc_max_gain=$((_cc_ref * 12 / 100))
+  _cc_max_gain=$((_cc_ref * 10 / 100))
   _cc_fv_gain=0
   if [ "$CAP_FV_MV" -gt 0 ]; then
-    _cc_fv_gain=$((CAP_FCC_MAH * CAP_FV_MV * 14 / 10000))
+    # 按经验物理关系保守估算：每 10mV 满充降压约影响 1.2% 可用容量
+    _cc_fv_gain=$((CAP_FCC_MAH * CAP_FV_MV * 12 / 10000))
     [ "$_cc_fv_gain" -gt "$_cc_max_gain" ] && _cc_fv_gain="$_cc_max_gain"
   fi
 
   if [ "$_cc_unlock" = "1" ] && [ "$_cc_base" -gt 1000 ] && [ "$CAP_FCC_MAH" -gt $((_cc_base + 30)) ]; then
+    CAP_MODE="measured"
     CAP_LOCKED_MAH="$_cc_base"
     CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
     CAP_BASIS="实测满充容量提升"
-  elif [ "$CAP_QMAX_MAH" -gt $((CAP_FCC_MAH + 20)) ]; then
+  elif [ "$CAP_FV_MV" -gt 0 ]; then
+    CAP_MODE="estimated"
     CAP_LOCKED_MAH="$CAP_FCC_MAH"
-    CAP_UNLOCKED_MAH="$CAP_QMAX_MAH"
+    CAP_UNLOCKED_MAH=$((CAP_FCC_MAH + _cc_fv_gain))
+    if [ "$CAP_QMAX_MAH" -gt 0 ] && [ "$CAP_UNLOCKED_MAH" -gt "$CAP_QMAX_MAH" ]; then
+      CAP_UNLOCKED_MAH="$CAP_QMAX_MAH"
+    fi
     if [ "$CAP_DESIGN_MAH" -gt 0 ] && [ "$CAP_UNLOCKED_MAH" -gt "$CAP_DESIGN_MAH" ]; then
       CAP_UNLOCKED_MAH="$CAP_DESIGN_MAH"
     fi
-    if [ $((CAP_UNLOCKED_MAH - CAP_LOCKED_MAH)) -gt "$_cc_max_gain" ]; then
-      if [ "$_cc_fv_gain" -gt 0 ]; then
-        CAP_UNLOCKED_MAH=$((CAP_LOCKED_MAH + _cc_fv_gain))
-      else
-        CAP_UNLOCKED_MAH=$((CAP_LOCKED_MAH + _cc_max_gain))
-      fi
-    fi
     if [ "$_cc_unlock" = "1" ]; then
-      if [ "$CAP_FV_MV" -gt 0 ]; then
-        CAP_BASIS="已拦截 -${CAP_FV_MV}mV，按电芯 Qmax 参考"
-      else
-        CAP_BASIS="按电芯 Qmax 参考"
-      fi
+      CAP_BASIS="已拦截 -${CAP_FV_MV}mV 降压，完整充放 1~2 次后自学习更新"
     else
-      CAP_BASIS="未开启解容，开启后可参考释放"
-    fi
-  elif [ "$CAP_FV_MV" -gt 0 ]; then
-    if [ "$_cc_unlock" = "1" ] && [ "$_cc_fv_live" = "0" ]; then
-      CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
-      CAP_LOCKED_MAH=$((CAP_FCC_MAH - _cc_fv_gain))
-      CAP_BASIS="按已拦截 -${CAP_FV_MV}mV 推算"
-    else
-      CAP_LOCKED_MAH="$CAP_FCC_MAH"
-      CAP_UNLOCKED_MAH=$((CAP_FCC_MAH + _cc_fv_gain))
-      if [ "$CAP_DESIGN_MAH" -gt 0 ] && [ "$CAP_UNLOCKED_MAH" -gt "$CAP_DESIGN_MAH" ]; then
-        CAP_UNLOCKED_MAH="$CAP_DESIGN_MAH"
-      fi
-      CAP_BASIS="按当前降压 -${CAP_FV_MV}mV 推算"
+      CAP_BASIS="当前降压 -${CAP_FV_MV}mV，开启解容后预计释放"
     fi
   else
+    CAP_MODE="none"
     CAP_LOCKED_MAH="$CAP_FCC_MAH"
     CAP_UNLOCKED_MAH="$CAP_FCC_MAH"
     CAP_BASIS="当前未检测到降压锁容"

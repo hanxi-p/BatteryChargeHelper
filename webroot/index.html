@@ -65,9 +65,9 @@
           <span class="cap-cmp-delta" id="capCmpDelta">--</span>
         </div>
         <div class="cap-cmp-row">
-          <div class="cap-cmp-item"><span>锁容前</span><strong id="capLockedVal">-- mAh</strong></div>
+          <div class="cap-cmp-item"><span id="capLockedLbl">当前满充</span><strong id="capLockedVal">-- mAh</strong></div>
           <span class="cap-cmp-arrow">→</span>
-          <div class="cap-cmp-item unlock"><span>解锁后</span><strong id="capUnlockedVal">-- mAh</strong></div>
+          <div class="cap-cmp-item unlock"><span id="capUnlockedLbl">预计解锁</span><strong id="capUnlockedVal">-- mAh</strong></div>
         </div>
         <div class="cap-cmp-sub" id="capCmpSub">--</div>
       </div>
@@ -96,14 +96,30 @@
         </button>
       </div>
 
+      <!-- 仅在「平缓 / 平衡 / 快速」模式下展开 -->
+      <div class="manual-panel hidden" id="smoothPanel">
+        <div class="divider"></div>
+        <div class="card-head row">
+          <div class="title-inline">
+            <h3>平滑控温</h3>
+            <span class="state-chip ok" id="smoothChip">已开启</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="smoothEn" checked>
+            <span class="sw-track"></span>
+          </label>
+        </div>
+        <p class="hint" id="smoothHint">按温度提前预判缓降，避免撞温度墙忽高忽低</p>
+      </div>
+
       <div class="divider"></div>
       <div class="card-head row">
         <div class="title-inline">
           <h3>放宽系统亮屏限流</h3>
-          <span class="state-chip" id="screenThermChip">已关闭</span>
+          <span class="state-chip ok" id="screenThermChip">已开启</span>
         </div>
         <label class="switch">
-          <input type="checkbox" id="screenThermEn">
+          <input type="checkbox" id="screenThermEn" checked>
           <span class="sw-track"></span>
         </label>
       </div>
@@ -275,11 +291,11 @@
     <section class="card">
       <div class="card-head row">
         <div class="title-inline">
-          <h2>实验数据与曲线</h2>
+          <h2>实验数据</h2>
           <span class="state-chip" id="csvCountChip">0 点</span>
         </div>
         <div class="switch-inline">
-          <span>采集数据</span>
+          <span>采集</span>
           <label class="switch">
             <input type="checkbox" id="csvLogEn">
             <span class="sw-track"></span>
@@ -344,7 +360,7 @@
     </section>
 
     <footer class="footer">
-      <div>电池充电助手 v1.0.6-放宽亮屏限流与界面优化 · HXP &amp; Gemini</div>
+      <div>电池充电助手 v1.0.7-平滑开关与精准容量估算 · HXP &amp; Gemini</div>
       <a class="footer-link" id="githubLink" href="https://github.com/hanxi-p/BatteryChargeHelper" target="_blank" rel="noopener">GitHub 开源项目 · hanxi-p/BatteryChargeHelper</a>
     </footer>
   </div>

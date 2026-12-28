@@ -252,6 +252,9 @@
     });
     var isManual = p === 'manual';
     var isAgg = p === 'aggressive';
+    var isAutoSmooth = (p === 'gentle' || p === 'balanced' || p === 'fast');
+    var smoothPanel = $('smoothPanel');
+    if (smoothPanel) smoothPanel.classList.toggle('hidden', !isAutoSmooth);
     $('aggressivePanel').classList.toggle('hidden', !isAgg);
     var panel = $('manualPanel');
     panel.classList.toggle('hidden', !isManual);
@@ -364,6 +367,11 @@
         var unlockedMah = Number(d.cap_unlocked_mah || fccMah);
         var gainMah = Number(d.cap_gain_mah || 0);
         var deltaEl = $('capCmpDelta');
+        var isMeasured = d.cap_mode === 'measured';
+        var lLbl = $('capLockedLbl');
+        var uLbl = $('capUnlockedLbl');
+        if (lLbl) lLbl.textContent = isMeasured ? '锁容前' : '当前满充';
+        if (uLbl) uLbl.textContent = isMeasured ? '实测解锁后' : '预计解锁';
         $('capLockedVal').textContent = lockedMah + ' mAh';
         $('capUnlockedVal').textContent = unlockedMah + ' mAh';
         if (gainMah > 0 && lockedMah > 0) {
@@ -375,6 +383,7 @@
           deltaEl.className = 'cap-cmp-delta';
         }
         var subParts = [];
+        if (Number(d.cap_qmax_mah || 0) > 0) subParts.push('化学 ' + d.cap_qmax_mah + 'mAh');
         if (Number(d.cap_design_mah || 0) > 0) subParts.push('出厂 ' + d.cap_design_mah + 'mAh');
         if (Number(d.cap_cycle || 0) > 0) subParts.push('循环 ' + d.cap_cycle + '次');
         if (Number(d.cap_soh || 0) > 0) subParts.push('健康度 ' + d.cap_soh + '%');
@@ -456,12 +465,27 @@
     }
 
     $('freeppsEn').checked = d.freepps_enable === '1';
-    $('screenThermEn').checked = d.screen_therm_relax_enable === '1';
+    var smOn = d.smooth_enable !== '0';
+    var smEn = $('smoothEn');
+    if (smEn) smEn.checked = smOn;
+    var smChip = $('smoothChip');
+    if (smChip) {
+      smChip.textContent = smOn ? '已开启' : '已关闭';
+      smChip.className = 'state-chip' + (smOn ? ' ok' : '');
+    }
+    var smHint = $('smoothHint');
+    if (smHint) {
+      smHint.textContent = smOn
+        ? '按温度提前预判缓降，避免撞温度墙忽高忽低'
+        : '已固定当前档位峰值上限，不做温度预判降功（保留 53°C 极端兜底）';
+    }
+    var stOn = d.screen_therm_relax_enable !== '0';
+    $('screenThermEn').checked = stOn;
     var stChip = $('screenThermChip');
-    if (d.screen_therm_relax_enable === '1' && d.therm_relaxed === '1') {
+    if (stOn && d.therm_relaxed === '1') {
       stChip.textContent = '生效中';
       stChip.className = 'state-chip ok';
-    } else if (d.screen_therm_relax_enable === '1') {
+    } else if (stOn) {
       stChip.textContent = '已开启';
       stChip.className = 'state-chip ok';
     } else {
@@ -911,6 +935,16 @@
         toast(on ? '已开启' : '已关闭');
       });
     });
+    var smEnEl = $('smoothEn');
+    if (smEnEl) {
+      smEnEl.addEventListener('change', function () {
+        var on = smEnEl.checked ? 1 : 0;
+        ctl('set_smooth ' + on, true).then(function () {
+          toast(on ? '已开启平滑控温' : '已关闭平滑控温（固定峰值）');
+          refresh();
+        });
+      });
+    }
     $('screenThermEn').addEventListener('change', function () {
       var on = $('screenThermEn').checked ? 1 : 0;
       ctl('set_screen_therm_relax ' + on, true).then(function () {
