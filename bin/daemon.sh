@@ -178,9 +178,11 @@ _daemon_loop() {
       fi
     fi
 
-    # 激进档可选：放宽系统温控（仅插电且未停充时生效，保留 52°C 极端停充兜底）
+    # 系统温控放宽（激进高危关闭温控，或全档位可选放宽系统亮屏限流）
     if [ "$PP_PROF" = "aggressive" ] && [ "$(cfg_get therm_relax_enable 0)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
-      therm_relax_apply
+      therm_relax_apply aggressive
+    elif [ "$(cfg_get screen_therm_relax_enable 0)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
+      therm_relax_apply screen
     else
       therm_relax_restore
     fi

@@ -124,6 +124,7 @@ print_status() {
   printf 'csv_soc_start=%s\n' "$_csv_soc_start"
   printf 'csv_soc_end=%s\n' "$_csv_soc_end"
   printf 'therm_relax_enable=%s\n' "$(cfg_get therm_relax_enable 0)"
+  printf 'screen_therm_relax_enable=%s\n' "$(cfg_get screen_therm_relax_enable 0)"
   printf 'therm_relaxed=%s\n' "$([ -f "$STATE/therm_relaxed" ] && echo 1 || echo 0)"
   printf 'cap_design_mah=%s\n' "$CAP_DESIGN_MAH"
   printf 'cap_fcc_mah=%s\n' "$CAP_FCC_MAH"
@@ -197,7 +198,7 @@ print_summary() {
     fail) _baa_cn="挂载受限" ;;
     *) _baa_cn="未挂载（需开关一次）" ;;
   esac
-  echo "=== 电池充电助手 v1.0.5-容量对比与快充兼容修复 ==="
+  echo "=== 电池充电助手 v1.0.6-放宽亮屏限流与界面优化 ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
@@ -401,7 +402,7 @@ case "$1" in
     _v=$(norm_profile "$2")
     cfg_set profile "$_v" || exit 1
     rm -f "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/temp_stopped" 2>/dev/null
-    [ "$_v" != "aggressive" ] && therm_relax_restore
+    [ "$_v" != "aggressive" ] && [ "$(cfg_get screen_therm_relax_enable 0)" != "1" ] && therm_relax_restore
     if [ "$(cat "$STATE/soc_stopped" 2>/dev/null)" != "1" ] && chg_is_user_suspended; then
       chg_suspend_set 0 "mode_switch" >/dev/null 2>&1 || true
     fi
@@ -413,14 +414,28 @@ case "$1" in
     _en="$2"; case "$_en" in 1) _en=1 ;; *) _en=0 ;; esac
     cfg_set therm_relax_enable "$_en" || exit 1
     if [ "$_en" = "0" ]; then
-      therm_relax_restore
-      bch_log "[设置] 激进档关闭温控已关闭，已恢复系统默认温控"
+      [ "$(cfg_get screen_therm_relax_enable 0)" != "1" ] && therm_relax_restore
+      bch_log "[设置] 激进档关闭温控已关闭，已恢复温控策略"
     else
       rm -f "$STATE/temp_stopped" 2>/dev/null
       if [ "$(cat "$STATE/soc_stopped" 2>/dev/null)" != "1" ] && chg_is_user_suspended; then
         chg_suspend_set 0 "temp_stop_off" >/dev/null 2>&1 || true
       fi
       bch_log "[设置] 激进档关闭温控已开启（无软件高温停充，已知晓风险并自担后果）"
+    fi
+    kick_daemon
+    echo "OK"
+    ;;
+  set_screen_therm_relax)
+    _en="$2"; case "$_en" in 1) _en=1 ;; *) _en=0 ;; esac
+    cfg_set screen_therm_relax_enable "$_en" || exit 1
+    if [ "$_en" = "0" ]; then
+      if [ "$(norm_profile "$(cfg_get profile balanced)")" != "aggressive" ] || [ "$(cfg_get therm_relax_enable 0)" != "1" ]; then
+        therm_relax_restore
+      fi
+      bch_log "[设置] 已关闭放宽系统亮屏限流，已恢复系统默认温控"
+    else
+      bch_log "[设置] 已开启放宽系统亮屏限流（保留本模块控温与高温停充）"
     fi
     kick_daemon
     echo "OK"
@@ -552,7 +567,7 @@ case "$1" in
     echo "OK"
     ;;
   *)
-    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|init_runtime|set_profile|set_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
+    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|init_runtime|set_profile|set_therm_relax|set_screen_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
     exit 1
     ;;
 esac

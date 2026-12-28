@@ -305,20 +305,19 @@
     $('currentMa').textContent = (negSign && curNum > 0 ? '-' : '') + curNum + ' mA';
     $('voltageV').textContent = (Number(d.voltage_mv || 0) / 1000).toFixed(2) + ' V';
     $('tempC').textContent = (Number(d.temp_deci || 0) / 10).toFixed(1) + ' °C';
+    var capWEl = $('capW');
     if (isCharging) {
       if (d.cap_unlimited === '1') {
-        $('capW').textContent = '上限 全速';
+        capWEl.textContent = '上限 全速';
       } else if (d.cap_max_w) {
-        $('capW').textContent = '上限 ' + (d.cap_w || '--') + '/' + d.cap_max_w + 'W';
+        capWEl.textContent = '上限 ' + (d.cap_w || '--') + '/' + d.cap_max_w + 'W';
       } else {
-        $('capW').textContent = '上限 ' + (d.cap_w || '--') + 'W';
+        capWEl.textContent = '上限 ' + (d.cap_w || '--') + 'W';
       }
-    } else if (d.cap_unlimited === '1') {
-      $('capW').textContent = '上限 全速';
-    } else if (d.cap_max_w) {
-      $('capW').textContent = '上限 ' + d.cap_max_w + 'W';
+      capWEl.classList.remove('hidden');
     } else {
-      $('capW').textContent = '上限 ' + (d.cap_w || '--') + 'W';
+      capWEl.textContent = '';
+      capWEl.classList.add('hidden');
     }
 
     var batStEl = $('batStatus');
@@ -457,6 +456,18 @@
     }
 
     $('freeppsEn').checked = d.freepps_enable === '1';
+    $('screenThermEn').checked = d.screen_therm_relax_enable === '1';
+    var stChip = $('screenThermChip');
+    if (d.screen_therm_relax_enable === '1' && d.therm_relaxed === '1') {
+      stChip.textContent = '生效中';
+      stChip.className = 'state-chip ok';
+    } else if (d.screen_therm_relax_enable === '1') {
+      stChip.textContent = '已开启';
+      stChip.className = 'state-chip ok';
+    } else {
+      stChip.textContent = '已关闭';
+      stChip.className = 'state-chip';
+    }
     $('thermRelaxEn').checked = d.therm_relax_enable === '1';
     var trChip = $('thermRelaxChip');
     if (d.therm_relaxed === '1') {
@@ -470,14 +481,17 @@
       trChip.className = 'state-chip danger';
     }
     var ppsChip = $('ppsChip');
-    if (d.freepps_enable === '1' && d.pd_verified === '1') {
+    if (d.freepps_enable !== '1') {
+      ppsChip.textContent = '已关闭';
+      ppsChip.className = 'state-chip';
+    } else if (isPlugged && d.pd_verified === '1') {
       ppsChip.textContent = '已解锁';
       ppsChip.className = 'state-chip ok';
-    } else if (d.freepps_enable === '1') {
-      ppsChip.textContent = '待生效';
-      ppsChip.className = 'state-chip';
+    } else if (!isPlugged) {
+      ppsChip.textContent = '已就绪';
+      ppsChip.className = 'state-chip ok';
     } else {
-      ppsChip.textContent = '已关闭';
+      ppsChip.textContent = '待握手';
       ppsChip.className = 'state-chip';
     }
     $('unlockEn').checked = d.unlock_enable === '1';
@@ -895,6 +909,13 @@
       setBoxEnabled('tempStopBox', !!on);
       ctl('set_temp_enable ' + on, true).then(function () {
         toast(on ? '已开启' : '已关闭');
+      });
+    });
+    $('screenThermEn').addEventListener('change', function () {
+      var on = $('screenThermEn').checked ? 1 : 0;
+      ctl('set_screen_therm_relax ' + on, true).then(function () {
+        toast(on ? '已开启亮屏放宽（保留本模块控温）' : '已恢复系统默认温控');
+        refresh();
       });
     });
     $('thermRelaxEn').addEventListener('change', function () {

@@ -226,6 +226,7 @@ pss_mode=dynamic
 pss_low_soc=25
 csv_log_enable=0
 therm_relax_enable=0
+screen_therm_relax_enable=0
 EOF
       mv -f "$CONF.tmp" "$CONF" 2>/dev/null
     fi
@@ -252,6 +253,7 @@ cfg_load() {
   CFG_pss_low_soc=25
   CFG_csv_log_enable=0
   CFG_therm_relax_enable=0
+  CFG_screen_therm_relax_enable=0
 
   [ -r "$CONF" ] || return 0
   while IFS='=' read -r _cl_k _cl_v || [ -n "$_cl_k" ]; do
@@ -272,6 +274,7 @@ cfg_load() {
       pss_low_soc) CFG_pss_low_soc="$_cl_v" ;;
       csv_log_enable) CFG_csv_log_enable="$_cl_v" ;;
       therm_relax_enable) CFG_therm_relax_enable="$_cl_v" ;;
+      screen_therm_relax_enable) CFG_screen_therm_relax_enable="$_cl_v" ;;
     esac
   done < "$CONF"
 }
@@ -296,6 +299,7 @@ cfg_get() {
     pss_low_soc) printf '%s\n' "${CFG_pss_low_soc:-$_cg_def}"; return 0 ;;
     csv_log_enable) printf '%s\n' "${CFG_csv_log_enable:-$_cg_def}"; return 0 ;;
     therm_relax_enable) printf '%s\n' "${CFG_therm_relax_enable:-$_cg_def}"; return 0 ;;
+    screen_therm_relax_enable) printf '%s\n' "${CFG_screen_therm_relax_enable:-$_cg_def}"; return 0 ;;
   esac
   [ -r "$CONF" ] || { printf '%s\n' "$_cg_def"; return 0; }
   _cg_v=$(grep "^${_cg_k}=" "$CONF" 2>/dev/null | tail -n 1)
@@ -1018,14 +1022,19 @@ kick_daemon() {
   printf '1\n' > "$STATE/force_apply" 2>/dev/null
 }
 
-# 激进档放宽系统温控（仅插电且激进模式下调用；退出/拔电/停充/卸载必须还原）
+# 放宽系统温控（仅插电且未停充时调用；退出/拔电/停充/卸载必须还原）
 therm_relax_apply() {
+  _tr_mode="${1:-aggressive}"
   if [ ! -f "$STATE/therm_relaxed" ]; then
     _tr_orig=$(read_num "$TM_SCONFIG" 0)
     [ "$_tr_orig" = "10" ] && _tr_orig=0
     printf '%s\n' "$_tr_orig" > "$STATE/orig_sconfig" 2>/dev/null
     printf '1\n' > "$STATE/therm_relaxed" 2>/dev/null
-    bch_log "[系统温控] 已关闭软件温控并放宽系统温控（sconfig=10，无软件高温停充，风险自担）"
+    if [ "$_tr_mode" = "screen" ]; then
+      bch_log "[系统温控] 已放宽系统亮屏限流（sconfig=10，仍保留本模块控温与高温停充）"
+    else
+      bch_log "[系统温控] 已关闭软件温控并放宽系统温控（sconfig=10，无软件高温停充，风险自担）"
+    fi
   fi
   if [ -w "$TM_SCONFIG" ] && [ "$(read_num "$TM_SCONFIG" 0)" != "10" ]; then
     echo 10 > "$TM_SCONFIG" 2>/dev/null || true

@@ -96,6 +96,19 @@
         </button>
       </div>
 
+      <div class="divider"></div>
+      <div class="card-head row">
+        <div class="title-inline">
+          <h3>放宽系统亮屏限流</h3>
+          <span class="state-chip" id="screenThermChip">已关闭</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="screenThermEn">
+          <span class="sw-track"></span>
+        </label>
+      </div>
+      <p class="hint">解除系统亮屏保守限流，仍保留本模块档位控温与高温停充保护</p>
+
       <!-- 仅在「激进」模式下展开 -->
       <div class="manual-panel hidden" id="aggressivePanel">
         <div class="divider"></div>
@@ -331,7 +344,7 @@
     </section>
 
     <footer class="footer">
-      <div>电池充电助手 v1.0.5-容量对比与快充兼容修复 · HXP &amp; Gemini</div>
+      <div>电池充电助手 v1.0.6-放宽亮屏限流与界面优化 · HXP &amp; Gemini</div>
       <a class="footer-link" id="githubLink" href="https://github.com/hanxi-p/BatteryChargeHelper" target="_blank" rel="noopener">GitHub 开源项目 · hanxi-p/BatteryChargeHelper</a>
     </footer>
   </div>
