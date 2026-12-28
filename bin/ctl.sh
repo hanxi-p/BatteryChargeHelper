@@ -134,6 +134,47 @@ print_summary() {
   _s_pw=$((_s_vmv * _s_ima / 1000))
   _s_w1=$((_s_pw / 1000))
   _s_w2=$(( (_s_pw % 1000) / 100 ))
+  _s_bstat=$(read_str "$BAT/status" "Unknown")
+  _s_plug=0
+  if [ "$(read_num "$USB/online" 0)" = "1" ] || [ "$(read_num "$WLS/online" 0)" = "1" ]; then
+    _s_plug=1
+  fi
+  _s_ususp=0
+  chg_is_user_suspended && _s_ususp=1
+  _s_tstop=$(read_num "$STATE/temp_stopped" 0)
+  _s_sstop=$(read_num "$STATE/soc_stopped" 0)
+  _s_msusp=$(read_num "$STATE/module_suspended" 0)
+  _s_sign=""
+  if [ "$_s_ususp" = "1" ] || [ "$_s_msusp" = "1" ] || [ "$_s_tstop" = "1" ] || [ "$_s_sstop" = "1" ] || { [ "$_s_plug" = "1" ] && { [ "$_s_bstat" = "Not charging" ] || [ "$_s_bstat" = "Full" ]; }; }; then
+    _s_pr=""
+    [ "$_s_tstop" = "1" ] && _s_pr="温度达停充线"
+    if [ "$_s_sstop" = "1" ]; then
+      _s_pr="${_s_pr:+${_s_pr}、}电量达上限"
+    fi
+    if [ -z "$_s_pr" ]; then
+      if [ "$_s_ususp" = "1" ] || [ "$_s_msusp" = "1" ]; then
+        _s_pr="策略/手动停充"
+      elif [ "$_s_bstat" = "Full" ]; then
+        _s_pr="已充满"
+      else
+        _s_pr="系统暂停"
+      fi
+    fi
+    _s_state_cn="充电暂停（${_s_pr}）"
+    [ "$_s_bstat" = "Discharging" ] && _s_sign="-"
+  elif [ "$_s_bstat" = "Charging" ]; then
+    _s_state_cn="充电中"
+  else
+    _s_state_cn="耗电中"
+    _s_sign="-"
+  fi
+  _s_w_str="${_s_w1}.${_s_w2}"
+  _s_w_disp="${_s_w_str}W"
+  _s_i_disp="${_s_ima}mA"
+  if [ "$_s_sign" = "-" ]; then
+    [ "$_s_w_str" != "0.0" ] && _s_w_disp="-${_s_w_str}W"
+    [ "$_s_ima" -gt 0 ] 2>/dev/null && _s_i_disp="-${_s_ima}mA"
+  fi
   _p_cn=$(profile_cn "$(cfg_get profile balanced)")
   calc_target
   baa_diagnose
@@ -144,13 +185,13 @@ print_summary() {
     fail) _baa_cn="挂载受限" ;;
     *) _baa_cn="未挂载（需开关一次）" ;;
   esac
-  echo "=== 电池充电助手 v1.0.3-临时Root反馈版 ==="
+  echo "=== 电池充电助手 v1.0.4-界面状态与链接优化 ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
     echo "设备: $DEV_CODE | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   fi
-  echo "实时: ${_s_w1}.${_s_w2}W | ${_s_ima}mA | ${_s_vmv}mV"
+  echo "状态: ${_s_state_cn} | 实时: ${_s_w_disp} | ${_s_i_disp} | ${_s_vmv}mV"
   echo "模式: ${_p_cn} | 当前上限: $([ "$CALC_UNLIMITED" = "1" ] && echo "全速（${CALC_CAP_REASON}）" || echo "${CALC_W}W/${CALC_MAX_W}W（${CALC_CAP_REASON}）")"
   echo "电量上限: $([ "$(cfg_get soc_stop_enable 0)" = "1" ] && echo "开（停$(cfg_get soc_stop_pct 85)% / 恢$(cfg_get soc_resume_pct 80)%）" || echo "关")"
   echo "公版PPS: $([ "$(cfg_get freepps_enable 1)" = "1" ] && echo "开" || echo "关") | 电池解容: ${_baa_cn}"

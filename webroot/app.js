@@ -278,9 +278,28 @@
     if (!d || !d.dev_code) return;
     $('devCode').textContent = (d.dev_name && d.dev_name !== d.dev_code) ? (d.dev_name + ' ' + d.dev_code) : d.dev_code;
 
-    $('powerW').textContent = (Number(d.power_mw || 0) / 1000).toFixed(1);
+    var isPlugged = (d.usb_online === '1' || d.wls_online === '1');
+    var isSusp = (d.user_suspended === '1' || d.module_suspended === '1' || d.temp_stopped === '1' || d.soc_stopped === '1');
+    var isPaused = isSusp || (isPlugged && (d.bat_status === 'Not charging' || d.bat_status === 'Full'));
+    var isCharging = !isPaused && d.bat_status === 'Charging';
+    var isDischarging = !isCharging && !isPaused;
+
+    var pauseParts = [];
+    if (d.temp_stopped === '1') pauseParts.push('温度达停充线');
+    if (d.soc_stopped === '1') pauseParts.push('电量达上限');
+    var pauseReason = pauseParts.length
+      ? pauseParts.join('、')
+      : ((d.user_suspended === '1' || d.module_suspended === '1')
+          ? '策略/手动停充'
+          : (d.bat_status === 'Full' ? '已充满' : '系统暂停'));
+
+    var negSign = (d.bat_status === 'Discharging' || isDischarging);
+    var pwrNum = Number(d.power_mw || 0) / 1000;
+    var pwrStr = pwrNum.toFixed(1);
+    $('powerW').textContent = (negSign && pwrStr !== '0.0' ? '-' : '') + pwrStr;
     $('socPct').textContent = d.soc || '--';
-    $('currentMa').textContent = (d.current_ma || '0') + ' mA';
+    var curNum = Math.abs(Number(d.current_ma || 0));
+    $('currentMa').textContent = (negSign && curNum > 0 ? '-' : '') + curNum + ' mA';
     $('voltageV').textContent = (Number(d.voltage_mv || 0) / 1000).toFixed(2) + ' V';
     $('tempC').textContent = (Number(d.temp_deci || 0) / 10).toFixed(1) + ' °C';
     if (d.cap_unlimited === '1') {
@@ -291,40 +310,47 @@
       $('capW').textContent = (d.cap_w || '--') + ' W';
     }
 
-    var stMap = {
-      'Charging': '正在充电',
-      'Discharging': '未充电',
-      'Not charging': '已连接未充',
-      'Full': '已充满'
-    };
-    $('batStatus').textContent = stMap[d.bat_status] || d.bat_status || '--';
-    $('protoInfo').textContent = '协议：' + (d.real_type || '--') + (Number(d.power_max_w || 0) > 0 ? (' · ' + d.power_max_w + 'W') : '');
+    var batStEl = $('batStatus');
+    if (isPaused) {
+      batStEl.textContent = '充电暂停（' + pauseReason + '）';
+      batStEl.className = 'soc-sub paused';
+    } else if (isCharging) {
+      batStEl.textContent = '充电中';
+      batStEl.className = 'soc-sub charging';
+    } else {
+      batStEl.textContent = '耗电中';
+      batStEl.className = 'soc-sub discharging';
+    }
+
+    var protoEl = $('protoInfo');
+    if (!isPlugged || isDischarging) {
+      protoEl.textContent = '';
+      protoEl.classList.add('hidden');
+    } else {
+      protoEl.textContent = '协议：' + (d.real_type || '--') + (Number(d.power_max_w || 0) > 0 ? (' · ' + d.power_max_w + 'W') : '');
+      protoEl.classList.remove('hidden');
+    }
     $('capReasonInfo').textContent = d.cap_reason || '--';
 
-    var isSusp = (d.user_suspended === '1' || d.module_suspended === '1' || d.temp_stopped === '1' || d.soc_stopped === '1');
     $('suspendAlert').classList.toggle('hidden', !isSusp);
     $('daemonAlert').classList.toggle('hidden', d.daemon_running === '1');
     if (isSusp) {
-      var why = [];
-      if (d.temp_stopped === '1') why.push('温度达到停充线');
-      if (d.soc_stopped === '1') why.push('电量达到上限');
-      $('suspendTitle').textContent = why.length ? ('已暂停：' + why.join('、')) : '当前已暂停充电';
+      $('suspendTitle').textContent = '充电暂停：' + pauseReason;
     }
 
     var badge = $('statusBadge');
     badge.className = 'badge';
-    if (isSusp) {
-      badge.textContent = '已停充';
-      badge.classList.add('danger');
-    } else if (d.bat_status === 'Charging') {
-      badge.textContent = d.daemon_running === '1' ? '充电中' : '守护未启';
-      badge.classList.add(d.daemon_running === '1' ? 'ok' : 'warn');
-    } else if (d.daemon_running === '1') {
-      badge.textContent = '运行正常';
-      badge.classList.add('ok');
-    } else {
+    if (d.daemon_running !== '1') {
       badge.textContent = '守护未启';
       badge.classList.add('warn');
+    } else if (isPaused) {
+      badge.textContent = '充电暂停';
+      badge.classList.add('danger');
+    } else if (isCharging) {
+      badge.textContent = '充电中';
+      badge.classList.add('ok');
+    } else {
+      badge.textContent = '耗电中';
     }
 
     var baaEl = $('baaText');
@@ -913,6 +939,20 @@
       box.textContent = '正在读取...';
       ctl('logs', false).then(function (r) { box.textContent = r.stdout || r.stderr || '暂无日志'; });
     });
+
+    var ghLink = $('githubLink');
+    if (ghLink) {
+      ghLink.addEventListener('click', function (e) {
+        if (!hasBridge()) return;
+        e.preventDefault();
+        var url = 'https://github.com/hanxi-p/BatteryChargeHelper';
+        execCmd('am start --user 0 -a android.intent.action.VIEW -d ' + url).then(function (r) {
+          if (r.errno !== 0) {
+            try { window.open(url, '_blank'); } catch (_) {}
+          }
+        });
+      });
+    }
   }
 
   bindEvents();
