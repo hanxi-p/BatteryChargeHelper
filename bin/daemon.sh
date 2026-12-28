@@ -30,11 +30,12 @@ _daemon_loop() {
 
   rm -f "$STATE/temp_stopped" "$STATE/soc_stopped" "$STATE/apply_fail_cnt" "$STATE/apply_backoff" \
         "$STATE/therm_trim_w" "$STATE/smooth_w" 2>/dev/null
+  therm_relax_restore
   if chg_is_user_suspended || [ "$(cat "$STATE/module_suspended" 2>/dev/null)" = "1" ]; then
     chg_suspend_set 0 "daemon_start" >/dev/null 2>&1 || true
   fi
 
-  trap '[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE" 2>/dev/null; bch_log "[守护] 后台服务已停止"; exit 0' INT TERM
+  trap 'therm_relax_restore; [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE" 2>/dev/null; bch_log "[守护] 后台服务已停止"; exit 0' INT TERM
   bch_log "[守护] 后台充电守护已启动（PID $$）"
 
   while true; do
@@ -174,6 +175,13 @@ _daemon_loop() {
         chg_suspend_set 0 "auto_resume" >/dev/null 2>&1 || true
         printf '1\n' > "$STATE/force_apply" 2>/dev/null
       fi
+    fi
+
+    # 激进档可选：放宽系统温控（仅插电且未停充时生效，保留 52°C 极端停充兜底）
+    if [ "$PP_PROF" = "aggressive" ] && [ "$(cfg_get therm_relax_enable 0)" = "1" ] && [ "$_plugged" = "1" ] && [ "$_want_susp" = "0" ]; then
+      therm_relax_apply
+    else
+      therm_relax_restore
     fi
 
     # 闭环预测平滑功率调节

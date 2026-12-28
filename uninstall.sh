@@ -61,5 +61,9 @@ if [ "$(cat "$STATE/pss_disabled_by_bch" 2>/dev/null)" = "1" ]; then
   pm enable "$PSS" >/dev/null 2>&1 || true
 fi
 
+if [ -f "$STATE/therm_relaxed" ] && [ -w /sys/class/thermal/thermal_message/sconfig ]; then
+  echo 0 > /sys/class/thermal/thermal_message/sconfig 2>/dev/null || true
+fi
+
 rm -rf "$STATE" "$PERSIST/baa_active.json" "$PERSIST/baa_active.json.tmp" "$LOG" "$LOG.old" /data/local/tmp/battery_charge_helper.* 2>/dev/null || true
 exit 0

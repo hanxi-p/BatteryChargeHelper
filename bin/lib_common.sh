@@ -24,6 +24,13 @@ PD_QCOM=/sys/class/qcom-battery/pd_verifed
 PD_MTK=/sys/class/Charging_Adapter/pd_adapter/usbpd_verifed
 PD_XM=/sys/class/xm_power/typec/strategy_pd_auth/verified
 PD_SUBPMIC=/sys/class/subpmic-battery/pd_verifed
+TM=/sys/class/thermal/thermal_message
+TM_SCONFIG=$TM/sconfig
+TM_CHG_TEMP=$TM/charger_temp
+CHG_CTRL_LIM=$BAT/charge_control_limit
+WIRED_CTRL_LIM=/sys/class/xm_power/charger/charger_thermal/wired_ctrl_limit
+RELAX_EMERG_STOP_C=52
+RELAX_EMERG_RESUME_C=45
 PSS=com.miui.securitycenter/com.miui.powercenter.provider.PowerSaveService
 BAA_LABEL=u:object_r:batteryantiaging_cfg_file:s0
 
@@ -188,6 +195,7 @@ cloud_guard_enable=1
 pss_mode=dynamic
 pss_low_soc=25
 csv_log_enable=0
+therm_relax_enable=0
 EOF
       mv -f "$CONF.tmp" "$CONF" 2>/dev/null
     fi
@@ -213,6 +221,7 @@ cfg_load() {
   CFG_pss_mode=dynamic
   CFG_pss_low_soc=25
   CFG_csv_log_enable=0
+  CFG_therm_relax_enable=0
 
   [ -r "$CONF" ] || return 0
   while IFS='=' read -r _cl_k _cl_v || [ -n "$_cl_k" ]; do
@@ -232,6 +241,7 @@ cfg_load() {
       pss_mode) CFG_pss_mode="$_cl_v" ;;
       pss_low_soc) CFG_pss_low_soc="$_cl_v" ;;
       csv_log_enable) CFG_csv_log_enable="$_cl_v" ;;
+      therm_relax_enable) CFG_therm_relax_enable="$_cl_v" ;;
     esac
   done < "$CONF"
 }
@@ -255,6 +265,7 @@ cfg_get() {
     pss_mode) printf '%s\n' "${CFG_pss_mode:-$_cg_def}"; return 0 ;;
     pss_low_soc) printf '%s\n' "${CFG_pss_low_soc:-$_cg_def}"; return 0 ;;
     csv_log_enable) printf '%s\n' "${CFG_csv_log_enable:-$_cg_def}"; return 0 ;;
+    therm_relax_enable) printf '%s\n' "${CFG_therm_relax_enable:-$_cg_def}"; return 0 ;;
   esac
   [ -r "$CONF" ] || { printf '%s\n' "$_cg_def"; return 0; }
   _cg_v=$(grep "^${_cg_k}=" "$CONF" 2>/dev/null | tail -n 1)
@@ -498,7 +509,11 @@ _profile_params() {
     aggressive)
       PP_MAX_W=100; PP_MIN_W=100; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
       PP_NO_THERM=1; PP_PRED_K=0; PP_SLEW_DOWN=0; PP_SLEW_UP=0
-      PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
+        PP_STOP_C=$RELAX_EMERG_STOP_C; PP_RESUME_C=$RELAX_EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      else
+        PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
+      fi
       ;;
     manual)
       PP_MAX_W=$(clamp_int "$(cfg_get manual_power_w 45)" 15 100 45)
@@ -567,7 +582,11 @@ smooth_thermal_step() {
     CALC_PCT=100
     CALC_UNLIMITED=1
     CALC_REASON_CN="激进模式"
-    CALC_CAP_REASON="激进全速不限流"
+    if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
+      CALC_CAP_REASON="激进全速·已放宽系统温控"
+    else
+      CALC_CAP_REASON="激进全速不限流"
+    fi
     CALC_SMOOTH_NOTE="激进模式不做预判降功，全速快充"
     return 0
   fi
@@ -691,7 +710,11 @@ calc_target() {
     CALC_PCT=100
     CALC_UNLIMITED=1
     CALC_REASON_CN="激进模式"
-    CALC_CAP_REASON="激进全速不限流"
+    if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
+      CALC_CAP_REASON="激进全速·已放宽系统温控"
+    else
+      CALC_CAP_REASON="激进全速不限流"
+    fi
     return 0
   fi
 
@@ -949,4 +972,34 @@ pss_apply_tick() {
 kick_daemon() {
   ensure_dirs
   printf '1\n' > "$STATE/force_apply" 2>/dev/null
+}
+
+# 激进档放宽系统温控（仅插电且激进模式下调用；退出/拔电/停充/卸载必须还原）
+therm_relax_apply() {
+  if [ ! -f "$STATE/therm_relaxed" ]; then
+    _tr_orig=$(read_num "$TM_SCONFIG" 0)
+    [ "$_tr_orig" = "10" ] && _tr_orig=0
+    printf '%s\n' "$_tr_orig" > "$STATE/orig_sconfig" 2>/dev/null
+    printf '1\n' > "$STATE/therm_relaxed" 2>/dev/null
+    bch_log "[系统温控] 已开启放宽系统温控（sconfig=10，保留 52.0°C 极端停充兜底）"
+  fi
+  if [ -w "$TM_SCONFIG" ] && [ "$(read_num "$TM_SCONFIG" 0)" != "10" ]; then
+    echo 10 > "$TM_SCONFIG" 2>/dev/null || true
+  fi
+  for _tr_n in "$TM_CHG_TEMP" "$CHG_CTRL_LIM" "$WIRED_CTRL_LIM"; do
+    if [ -w "$_tr_n" ] && [ "$(read_num "$_tr_n" 0)" != "0" ]; then
+      echo 0 > "$_tr_n" 2>/dev/null || true
+    fi
+  done
+}
+
+therm_relax_restore() {
+  [ -f "$STATE/therm_relaxed" ] || return 0
+  _tr_orig=$(read_num "$STATE/orig_sconfig" 0)
+  [ "$_tr_orig" = "10" ] && _tr_orig=0
+  if [ -w "$TM_SCONFIG" ]; then
+    echo "$_tr_orig" > "$TM_SCONFIG" 2>/dev/null || true
+  fi
+  rm -f "$STATE/therm_relaxed" "$STATE/orig_sconfig" 2>/dev/null
+  bch_log "[系统温控] 已恢复系统默认温控（sconfig=${_tr_orig}）"
 }

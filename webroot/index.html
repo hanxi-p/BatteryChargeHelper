@@ -75,6 +75,24 @@
         </button>
       </div>
 
+      <!-- 仅在「激进」模式下展开 -->
+      <div class="manual-panel hidden" id="aggressivePanel">
+        <div class="divider"></div>
+        <div class="card-head row">
+          <div class="title-inline">
+            <h3>放宽系统温控</h3>
+            <span class="state-chip warn" id="thermRelaxChip">实验</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="thermRelaxEn">
+            <span class="sw-track"></span>
+          </label>
+        </div>
+        <div class="warn-note">
+          ⚠️ 仅在插电且处于激进模式时生效：切换系统温控档位（sconfig=10）并重置充电温控等级，提升 10%~80% 平均功率。机身温度会明显升高，拔电或切出激进模式自动还原，强制保留 52°C 极端停充保护。
+        </div>
+      </div>
+
       <!-- 仅在「手动」模式下展开 -->
       <div class="manual-panel hidden" id="manualPanel">
         <div class="divider"></div>

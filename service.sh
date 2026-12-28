@@ -18,7 +18,8 @@ bch_log "[启动] 系统启动完成（设备 ${DEV_CODE}，等待 $((_i * 2)) �
 rm -f "$STATE/temp_stopped" "$STATE/soc_stopped" "$STATE/module_suspended" \
       "$STATE/applied_w" "$STATE/applied_ma" "$STATE/apply_fail_cnt" \
       "$STATE/apply_backoff" "$STATE/last_write_ts" "$STATE/resume_cooldown_until" \
-      "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/pps_bcast_key" 2>/dev/null
+      "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/pps_bcast_key" \
+      "$STATE/therm_relaxed" "$STATE/orig_sconfig" 2>/dev/null
 chg_suspend_set 0 "boot_reset" >/dev/null 2>&1 || true
 chg_clear_limits >/dev/null 2>&1 || true
 

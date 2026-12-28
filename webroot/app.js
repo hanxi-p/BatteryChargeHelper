@@ -248,6 +248,8 @@
       btn.classList.toggle('active', btn.getAttribute('data-profile') === p);
     });
     var isManual = p === 'manual';
+    var isAgg = p === 'aggressive';
+    $('aggressivePanel').classList.toggle('hidden', !isAgg);
     var panel = $('manualPanel');
     panel.classList.toggle('hidden', !isManual);
     if (isManual) {
@@ -362,6 +364,18 @@
     }
 
     $('freeppsEn').checked = d.freepps_enable === '1';
+    $('thermRelaxEn').checked = d.therm_relax_enable === '1';
+    var trChip = $('thermRelaxChip');
+    if (d.therm_relaxed === '1') {
+      trChip.textContent = '已生效';
+      trChip.className = 'state-chip ok';
+    } else if (d.therm_relax_enable === '1') {
+      trChip.textContent = '已开启';
+      trChip.className = 'state-chip warn';
+    } else {
+      trChip.textContent = '实验';
+      trChip.className = 'state-chip warn';
+    }
     var ppsChip = $('ppsChip');
     if (d.freepps_enable === '1' && d.pd_verified === '1') {
       ppsChip.textContent = '已解锁';
@@ -756,6 +770,13 @@
       setBoxEnabled('tempStopBox', !!on);
       ctl('set_temp_enable ' + on, true).then(function () {
         toast(on ? '已开启' : '已关闭');
+      });
+    });
+    $('thermRelaxEn').addEventListener('change', function () {
+      var on = $('thermRelaxEn').checked ? 1 : 0;
+      ctl('set_therm_relax ' + on, true).then(function () {
+        toast(on ? '已开启（52°C 硬停充兜底）' : '已关闭并恢复系统温控');
+        refresh();
       });
     });
     $('socStopEn').addEventListener('change', function () {
