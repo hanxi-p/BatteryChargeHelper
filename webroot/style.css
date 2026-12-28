@@ -101,6 +101,12 @@ html, body {
   border-radius: 12px;
   white-space: nowrap;
 }
+.alert-card.warn-card {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.alert-card.warn-card strong { color: var(--warn); }
+.btn-resume.warn { background: var(--warn); color: #151923; }
 
 .card {
   background: var(--card);

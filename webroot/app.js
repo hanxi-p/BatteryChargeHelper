@@ -303,6 +303,7 @@
 
     var isSusp = (d.user_suspended === '1' || d.module_suspended === '1' || d.temp_stopped === '1' || d.soc_stopped === '1');
     $('suspendAlert').classList.toggle('hidden', !isSusp);
+    $('daemonAlert').classList.toggle('hidden', d.daemon_running === '1');
     if (isSusp) {
       var why = [];
       if (d.temp_stopped === '1') why.push('温度达到停充线');
@@ -775,6 +776,18 @@
     $('resumeNowBtn').addEventListener('click', function () {
       ctl('resume_now', true).then(function () {
         toast('已立即解除停充');
+        refresh();
+      });
+    });
+
+    $('startSvcBtn').addEventListener('click', function () {
+      var btn = $('startSvcBtn');
+      btn.disabled = true;
+      btn.textContent = '启动中...';
+      ctl('init_runtime', true).then(function () {
+        btn.disabled = false;
+        btn.textContent = '一键启动';
+        toast('已启动后台服务');
         refresh();
       });
     });

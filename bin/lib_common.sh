@@ -49,7 +49,7 @@ done
 [ -n "$DEV_NAME" ] || DEV_NAME="$DEV_CODE"
 # 按系统 libbaa_common.so 同款顺序自动探测去老化配置文件路径（兼容多机型 / 全球版 / common 兜底）
 _resolve_baa_tgt() {
-  for _bd_dir in /odm/etc/charger /vendor/etc/charger; do
+  for _bd_dir in /odm/etc/charger /vendor/etc/charger /product/etc/charger /system_ext/etc/charger /my_product/etc/charger; do
     [ -d "$_bd_dir" ] || continue
     for _bd_prop in ro.product.odm.device ro.product.device ro.product.odm.name ro.product.name; do
       _bd_val=$(getprop "$_bd_prop" 2>/dev/null)
@@ -1052,7 +1052,11 @@ baa_diagnose() {
   if [ ! -f "$BAA_TGT" ]; then
     BAA_STATE="no_target"
     BAA_CODE="no_target"
-    BAA_HINT="没有目标机型配置文件（${BAA_TGT}），当前机型不支持或无需去老化挂载；其余充电控制功能不受影响"
+    if [ -e "$FV_NODE" ] && pid_file_alive "$STATE/fv_guard.pid"; then
+      BAA_HINT="没有目标机型配置文件（该机型无 BAA 锁容，无需挂载）；实时防降压守护已生效，其余充电功能正常"
+    else
+      BAA_HINT="没有目标机型配置文件（该机型无 BAA 锁容，无需挂载）；其余充电控制功能不受影响"
+    fi
     return 0
   fi
 
@@ -1083,7 +1087,7 @@ baa_diagnose() {
 
   BAA_STATE="not_mounted"
   BAA_CODE="not_mounted"
-  BAA_HINT="尚未挂载（常见于临时 Root 未执行开机脚本）：请将上方「电池解容」开关关一下再重新打开即可手动挂载"
+  BAA_HINT="尚未挂载（常见于临时 Root 未跑开机脚本）：点上方「一键启动」或将「电池解容」开关关一下再打开即可"
 }
 
 therm_relax_restore() {

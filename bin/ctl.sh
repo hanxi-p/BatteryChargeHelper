@@ -144,7 +144,7 @@ print_summary() {
     fail) _baa_cn="挂载受限" ;;
     *) _baa_cn="未挂载（需开关一次）" ;;
   esac
-  echo "=== 电池充电助手 v1.0.2(20261228.3) ==="
+  echo "=== 电池充电助手 v1.0.3-临时Root与解容优化 ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
@@ -459,8 +459,24 @@ case "$1" in
     bch_log "[设置] 低电防锁容已设为：${_mcn}"
     echo "OK"
     ;;
+  init_runtime)
+    ensure_dirs
+    cfg_ensure
+    if [ "$(cfg_get unlock_enable 1)" = "1" ]; then
+      sh "$MODDIR/bin/baa_guard.sh" ensure >/dev/null 2>&1 || true
+      sh "$MODDIR/bin/fv_guard.sh" start >/dev/null 2>&1 || true
+    fi
+    if [ "$(cfg_get freepps_enable 1)" = "1" ]; then
+      sh "$MODDIR/bin/pps_guard.sh" on >/dev/null 2>&1 || true
+    fi
+    pss_apply_tick >/dev/null 2>&1 || true
+    sh "$MODDIR/bin/daemon.sh" start >/dev/null 2>&1 || true
+    kick_daemon
+    bch_log "[启动] 已手动一键初始化后台服务（守护/防降压/PPS/解容）"
+    echo "OK"
+    ;;
   *)
-    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|set_profile|set_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
+    echo "用法: ctl.sh status|summary|self_check|logs|csv|csv_plot|set_csv_log|export_csv|clear_csv|resume_now|init_runtime|set_profile|set_therm_relax|set_manual_power|set_temp_enable|set_temp|set_soc_enable|set_soc|set_freepps|set_unlock|set_cloud|set_pss"
     exit 1
     ;;
 esac

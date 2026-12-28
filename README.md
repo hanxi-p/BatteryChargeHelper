@@ -3,7 +3,7 @@
 受够了充电撞温度墙忽高忽低、后台乱锁停充？**电池充电助手**是一款完全开源、纯净、专注充电管理的 Root 模块（兼容 SukiSU Ultra / KernelSU / APatch / Magisk）。
 
 - **作者**：`HXP & Gemini`
-- **版本**：`v1.0.2(20261228.3)`
+- **版本**：`v1.0.3-临时Root与解容优化`
 - **开源协议**：MIT
 - **特色**：零系统分区修改、零闭源第三方二进制、全 GPU 合成 120Hz 防误触中文 WebUI
 
@@ -31,17 +31,22 @@
    - 原生联动高通 `pd_verifed`、`xm_power` MCA `strategy_pd_auth/verified`、玄戒 `subpmic-battery/pd_verifed` 与联发科 `usbpd_verifed` 节点。
    - 插电零 fork 快速唤醒（≤ 0.5 秒）并执行握手锁定（`boost`），纯 Shell 为 90W~99W 档 PPS 充电头触发系统 `100W MAX` 金标与小数点滚动动画广播（零闭源二进制）。
 5. **电池解容与低电防锁容**
-   - 去老化配置自动按系统查找顺序探测目标文件（兼容 `/odm/etc/charger` 与 `/vendor/etc/charger`、多 `device/name` 属性与 `BAA_config_common.json` 兜底），支持 `nsenter` 及 `busybox nsenter` 切入 PID 1 全局命名空间挂载（sha256 + SELinux 校验与失败回滚）、云控隔离、`smart_fv=0` 电压保护；状态检测优先读取 `/proc/1/mounts`。
-   - 若未挂载、缺少目标机型配置或临时 Root 权限受限，直接在 WebUI「电池解容」下方显示具体原因与解决办法（如开关一次手动挂载或检查 SELinux 修补情况）。
+   - 去老化配置自动按系统查找顺序探测目标文件（兼容 `/odm/etc/charger`、`/vendor/etc/charger`、`/product/etc/charger`、`/system_ext/etc/charger`、`/my_product/etc/charger`，含多 `device/name` 属性与 `BAA_config_common.json` 兜底），支持 `nsenter` 及 `busybox nsenter` 切入 PID 1 全局命名空间挂载（sha256 + SELinux 校验与失败回滚）、云控隔离、`smart_fv=0` 电压保护；状态检测优先读取 `/proc/1/mounts`。
+   - 若机型没有目标配置文件，界面会明确提示该机型无 BAA 锁容、无需挂载（并区分显示实时防降压守护状态）；若未挂载或权限受限，直接在「电池解容」下方给出解决办法。
+   - WebUI 检测到后台守护未启动时（如临时 Root 未执行开机脚本），会在顶部提供「一键启动」按钮一次性拉起守护、防降压、PPS 与解容挂载。
    - 低电防锁容默认「智能动态」模式：仅低电量时生效，平时保留系统电池健康度显示；阈值滑块默认收起防止误触。
 6. **通俗中文日志、1 秒级数据采集与双曲线图**
    - 全部日志与报错使用直白中文分类标签，温度显示为 `XX.X°C`，写入失败自动退避不刷屏。
    - 提供独立的「采集数据」开关（默认关闭）；开启后插电期间 **每秒记录 1 次** CSV 采样点（上限 7200 点 ≈ 2 小时自动滚动），实时显示采样点数与电量变化幅度（`ΔSOC`），电量变化不足 `5%` 时提示曲线仅供参考。
    - 内置自适应深浅色离线 SVG 双曲线：**充电功率 - 时间曲线** 与 **电池温度 - 时间曲线**，支持一键导出至 `/sdcard/Download/` 或清空。
 
+## 临时 Root 说明
+
+只要临时 Root 放行了完整 SELinux 权限，在 WebUI 点击顶部「一键启动」后，5 档充电温控、限功率、停充恢复、公版 PPS 解锁、数据曲线与实时防降压拦截都能正常工作。但临时 Root 无法开机自启（重启后失效需重新提权启动），且去老化配置挂载晚于系统充电服务启动——权限未完整修补时会挂载失败，即使挂上，部分机型在本次开机周期内也未必立即刷新内存里的旧参数。
+
 ## 安装方式
 
-1. 前往本仓库 **Releases** 页面下载最新的 `BatteryChargeHelper-*.zip`（及 `.sha256` 校验文件）。
+1. 前往本仓库 **Releases** 页面下载最新的 `v*.zip`（及 `.sha256` 校验文件）。
 2. 在 SukiSU Ultra / KernelSU / APatch / Magisk 中刷入并重启手机。
 3. 在管理器内点击模块「WebUI」即可打开中文控制面板（也可通过「操作 / Action」按钮查看状态摘要）。
 
@@ -51,7 +56,7 @@
 .\build.ps1
 ```
 
-输出产物：`dist\BatteryChargeHelper-v1.0.2-20261228.3.zip` 与 `dist\BatteryChargeHelper-v1.0.2-20261228.3.zip.sha256`。
+输出产物：`dist\v1.0.3-临时Root与解容优化.zip` 与 `dist\v1.0.3-临时Root与解容优化.zip.sha256`。
 
 ## 声明
 

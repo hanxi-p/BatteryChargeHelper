@@ -11,7 +11,7 @@
     <header class="topbar">
       <div>
         <h1>电池充电助手</h1>
-        <p class="subtitle"><span id="devCode">--</span> · v1.0.2(20261228.3)</p>
+        <p class="subtitle"><span id="devCode">--</span> · v1.0.3-临时Root与解容优化</p>
       </div>
       <div class="badge" id="statusBadge">读取中</div>
     </header>
@@ -26,6 +26,14 @@
         <p>满足恢复条件后自动继续</p>
       </div>
       <button class="btn-resume" id="resumeNowBtn" type="button">立即解除</button>
+    </div>
+
+    <div class="alert-card warn-card hidden" id="daemonAlert">
+      <div>
+        <strong>后台服务未启动</strong>
+        <p>临时 Root 或未重启时点此一键拉起全部服务</p>
+      </div>
+      <button class="btn-resume warn" id="startSvcBtn" type="button">一键启动</button>
     </div>
 
     <!-- 实时仪表盘 -->
@@ -309,7 +317,7 @@
       <pre class="console hidden" id="consoleBox"></pre>
     </section>
 
-    <footer class="footer">电池充电助手 v1.0.2(20261228.3) · HXP &amp; Gemini</footer>
+    <footer class="footer">电池充电助手 v1.0.3-临时Root与解容优化 · HXP &amp; Gemini</footer>
   </div>
 
   <div class="toast" id="toast"></div>

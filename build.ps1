@@ -26,7 +26,12 @@ foreach ($f in $lfTargets) {
 }
 Write-Output "LF check passed ($($lfTargets.Count) text files)."
 
-$zipPath = Join-Path $dist 'BatteryChargeHelper-v1.0.2-20261228.3.zip'
+$modProp = Get-Content (Join-Path $root 'module.prop') -Encoding UTF8
+$verLine = $modProp | Where-Object { $_ -like 'version=*' } | Select-Object -First 1
+if (-not $verLine) { throw 'Missing version= in module.prop' }
+$ver = $verLine.Substring(8).Trim()
+$zipName = "$ver.zip"
+$zipPath = Join-Path $dist $zipName
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 
 Add-Type -AssemblyName System.IO.Compression
@@ -56,7 +61,7 @@ try {
 }
 
 $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLower()
-"$hash  BatteryChargeHelper-v1.0.2-20261228.3.zip" | Set-Content -Path "$zipPath.sha256" -NoNewline -Encoding ascii
+[System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $zipName", $utf8NoBom)
 $sz = (Get-Item $zipPath).Length
 Write-Output "Built: $zipPath ($sz bytes)"
 Write-Output "SHA256: $hash"
