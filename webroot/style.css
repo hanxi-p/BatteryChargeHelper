@@ -212,6 +212,32 @@ html, body {
   line-height: 1.55;
 }
 
+.baa-hint {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: var(--surface);
+  color: var(--sub);
+  border: 1px solid var(--border);
+}
+.baa-hint.info {
+  background: var(--accent-soft);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--accent);
+}
+.baa-hint.warn {
+  background: rgba(245, 158, 11, 0.13);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: var(--warn);
+}
+.baa-hint.danger {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.32);
+  color: var(--danger);
+}
+
 /* 5 档充电模式网格 */
 .profile-grid {
   display: grid;

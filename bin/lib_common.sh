@@ -47,7 +47,39 @@ for _dp in ro.product.marketname ro.product.odm.marketname ro.product.vendor.mar
   fi
 done
 [ -n "$DEV_NAME" ] || DEV_NAME="$DEV_CODE"
-BAA_TGT="/odm/etc/charger/BAA_config_${DEV_CODE}.json"
+# 按系统 libbaa_common.so 同款顺序自动探测去老化配置文件路径（兼容多机型 / 全球版 / common 兜底）
+_resolve_baa_tgt() {
+  for _bd_dir in /odm/etc/charger /vendor/etc/charger; do
+    [ -d "$_bd_dir" ] || continue
+    for _bd_prop in ro.product.odm.device ro.product.device ro.product.odm.name ro.product.name; do
+      _bd_val=$(getprop "$_bd_prop" 2>/dev/null)
+      [ -n "$_bd_val" ] || continue
+      if [ -f "$_bd_dir/BAA_config_${_bd_val}.json" ]; then
+        printf '%s\n' "$_bd_dir/BAA_config_${_bd_val}.json"
+        return 0
+      fi
+      _bd_base=${_bd_val%%_*}
+      if [ -n "$_bd_base" ] && [ "$_bd_base" != "$_bd_val" ] && [ -f "$_bd_dir/BAA_config_${_bd_base}.json" ]; then
+        printf '%s\n' "$_bd_dir/BAA_config_${_bd_base}.json"
+        return 0
+      fi
+    done
+    for _bd_f in "$_bd_dir"/BAA_config_*.json; do
+      [ -f "$_bd_f" ] || continue
+      case "$_bd_f" in
+        */BAA_config_common.json) continue ;;
+        *) printf '%s\n' "$_bd_f"; return 0 ;;
+      esac
+    done
+    if [ -f "$_bd_dir/BAA_config_common.json" ]; then
+      printf '%s\n' "$_bd_dir/BAA_config_common.json"
+      return 0
+    fi
+  done
+  printf '/odm/etc/charger/BAA_config_%s.json\n' "$DEV_CODE"
+}
+
+BAA_TGT=$(_resolve_baa_tgt)
 
 ensure_dirs() {
   mkdir -p "$PERSIST" "$STATE" 2>/dev/null
@@ -989,6 +1021,69 @@ therm_relax_apply() {
       echo 0 > "$_tr_n" 2>/dev/null || true
     fi
   done
+}
+
+# 检查去老化配置是否已在全局命名空间挂载（兼容临时 Root 隔离命名空间）
+baa_is_mounted() {
+  if [ -r /proc/1/mounts ] && grep -F " $BAA_TGT " /proc/1/mounts >/dev/null 2>&1; then
+    return 0
+  fi
+  grep -F " $BAA_TGT " /proc/mounts >/dev/null 2>&1
+}
+
+# 诊断去老化挂载状态，供 ctl.sh / WebUI 显示具体原因与解决办法
+baa_diagnose() {
+  BAA_STATE="not_mounted"
+  BAA_CODE="not_mounted"
+  BAA_HINT=""
+
+  if baa_is_mounted; then
+    BAA_STATE="active"
+    BAA_CODE="active"
+    return 0
+  fi
+
+  if [ "$(cfg_get unlock_enable 1)" != "1" ]; then
+    BAA_STATE="disabled"
+    BAA_CODE="disabled"
+    return 0
+  fi
+
+  if [ ! -f "$BAA_TGT" ]; then
+    BAA_STATE="no_target"
+    BAA_CODE="no_target"
+    BAA_HINT="没有目标机型配置文件（${BAA_TGT}），当前机型不支持或无需去老化挂载；其余充电控制功能不受影响"
+    return 0
+  fi
+
+  if [ -s "$STATE/baa_fail_code" ]; then
+    _bd_code=$(read_str "$STATE/baa_fail_code" "mount_fail")
+    _bd_detail=$(read_str "$STATE/baa_fail_detail" "未知错误")
+    BAA_STATE="fail"
+    BAA_CODE="$_bd_code"
+    case "$_bd_code" in
+      perm_denied)
+        BAA_HINT="挂载被系统拦截（${_bd_detail}）：临时 Root 可能未完整修补 SELinux 或挂载权限，建议使用完整 Root（KernelSU/SukiSU/APatch）重启后生效"
+        ;;
+      ro_fs)
+        BAA_HINT="挂载失败（${_bd_detail}）：目标分区受只读保护，请检查 Root 挂载配置或重启后重试"
+        ;;
+      no_nsenter)
+        BAA_HINT="挂载失败（${_bd_detail}）：当前环境缺少 nsenter 无法切入全局命名空间，请更新 Root 管理器或重启后重试"
+        ;;
+      hash_mismatch)
+        BAA_HINT="挂载后内容校验不一致已自动回滚：请将「电池解容」开关关一下再重新打开，或重启手机"
+        ;;
+      *)
+        BAA_HINT="挂载失败（${_bd_detail}）：请将「电池解容」开关关一下再重新打开，或查看下方「日志」"
+        ;;
+    esac
+    return 0
+  fi
+
+  BAA_STATE="not_mounted"
+  BAA_CODE="not_mounted"
+  BAA_HINT="尚未挂载（常见于临时 Root 未执行开机脚本）：请将上方「电池解容」开关关一下再重新打开即可手动挂载"
 }
 
 therm_relax_restore() {

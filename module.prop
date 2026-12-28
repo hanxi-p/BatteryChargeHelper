@@ -1,6 +1,6 @@
 id=battery_charge_helper
 name=电池充电助手
-version=v1.0.1(20261228.2)
-versionCode=101
+version=v1.0.3(20261228.3)
+versionCode=103
 author=HXP & Gemini
 description=5档充电模式（平缓/平衡/快速/激进/手动）、预测平滑控温、独立电量上限、无死锁停充恢复、公版 PPS 解锁与电池解容

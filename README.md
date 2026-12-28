@@ -3,7 +3,7 @@
 受够了充电撞温度墙忽高忽低、后台乱锁停充？**电池充电助手**是一款完全开源、纯净、专注充电管理的 Root 模块（兼容 SukiSU Ultra / KernelSU / APatch / Magisk）。
 
 - **作者**：`HXP & Gemini`
-- **版本**：`v1.0.1(20261228.2)`
+- **版本**：`v1.0.3(20261228.3)`
 - **开源协议**：MIT
 - **特色**：零系统分区修改、零闭源第三方二进制、全 GPU 合成 120Hz 防误触中文 WebUI
 
@@ -31,7 +31,8 @@
    - 原生联动高通 `pd_verifed`、`xm_power` MCA `strategy_pd_auth/verified`、玄戒 `subpmic-battery/pd_verifed` 与联发科 `usbpd_verifed` 节点。
    - 插电零 fork 快速唤醒（≤ 0.5 秒）并执行握手锁定（`boost`），纯 Shell 为 90W~99W 档 PPS 充电头触发系统 `100W MAX` 金标与小数点滚动动画广播（零闭源二进制）。
 5. **电池解容与低电防锁容**
-   - 去老化配置安全绑定挂载（sha256 + SELinux 校验与失败回滚）、云控隔离、`smart_fv=0` 电压保护。
+   - 去老化配置自动按系统查找顺序探测目标文件（兼容 `/odm/etc/charger` 与 `/vendor/etc/charger`、多 `device/name` 属性与 `BAA_config_common.json` 兜底），支持 `nsenter` 及 `busybox nsenter` 切入 PID 1 全局命名空间挂载（sha256 + SELinux 校验与失败回滚）、云控隔离、`smart_fv=0` 电压保护；状态检测优先读取 `/proc/1/mounts`。
+   - 若未挂载、缺少目标机型配置或临时 Root 权限受限，直接在 WebUI「电池解容」下方显示具体原因与解决办法（如开关一次手动挂载或检查 SELinux 修补情况）。
    - 低电防锁容默认「智能动态」模式：仅低电量时生效，平时保留系统电池健康度显示；阈值滑块默认收起防止误触。
 6. **通俗中文日志、1 秒级数据采集与双曲线图**
    - 全部日志与报错使用直白中文分类标签，温度显示为 `XX.X°C`，写入失败自动退避不刷屏。
@@ -50,7 +51,7 @@
 .\build.ps1
 ```
 
-输出产物：`dist\BatteryChargeHelper-v1.0.1-20261228.2.zip` 与 `dist\BatteryChargeHelper-v1.0.1-20261228.2.zip.sha256`。
+输出产物：`dist\BatteryChargeHelper-v1.0.3-20261228.3.zip` 与 `dist\BatteryChargeHelper-v1.0.3-20261228.3.zip.sha256`。
 
 ## 声明
 

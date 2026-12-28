@@ -43,8 +43,7 @@ print_status() {
 
   _d_run=0; pid_file_alive "$STATE/daemon.pid" && _d_run=1
   _fv_run=0; pid_file_alive "$STATE/fv_guard.pid" && _fv_run=1
-  _baa_st="inactive"
-  grep -F " $BAA_TGT " /proc/mounts >/dev/null 2>&1 && _baa_st="active"
+  baa_diagnose
   _pss_st=$(pss_state_cached)
   _csv_cnt=0
   _csv_soc_delta=0
@@ -98,7 +97,9 @@ print_status() {
   printf 'cap_unlimited=%s\n' "$CALC_UNLIMITED"
   printf 'daemon_running=%s\n' "$_d_run"
   printf 'fv_running=%s\n' "$_fv_run"
-  printf 'baa_state=%s\n' "$_baa_st"
+  printf 'baa_state=%s\n' "$BAA_STATE"
+  printf 'baa_code=%s\n' "$BAA_CODE"
+  printf 'baa_hint=%s\n' "$BAA_HINT"
   printf 'pss_state=%s\n' "$_pss_st"
   printf 'dev_code=%s\n' "$DEV_CODE"
   printf 'dev_name=%s\n' "$DEV_NAME"
@@ -135,7 +136,15 @@ print_summary() {
   _s_w2=$(( (_s_pw % 1000) / 100 ))
   _p_cn=$(profile_cn "$(cfg_get profile balanced)")
   calc_target
-  echo "=== 电池充电助手 v1.0.1(20261228.2) ==="
+  baa_diagnose
+  case "$BAA_STATE" in
+    active) _baa_cn="已生效" ;;
+    disabled) _baa_cn="已关闭" ;;
+    no_target) _baa_cn="没有目标机型配置文件" ;;
+    fail) _baa_cn="挂载受限" ;;
+    *) _baa_cn="未挂载（需开关一次）" ;;
+  esac
+  echo "=== 电池充电助手 v1.0.3(20261228.3) ==="
   if [ -n "$DEV_NAME" ] && [ "$DEV_NAME" != "$DEV_CODE" ]; then
     echo "设备: ${DEV_NAME} (${DEV_CODE}) | 电量: ${_s_soc}% | 温度: $(fmt_temp "$_s_temp")"
   else
@@ -144,7 +153,7 @@ print_summary() {
   echo "实时: ${_s_w1}.${_s_w2}W | ${_s_ima}mA | ${_s_vmv}mV"
   echo "模式: ${_p_cn} | 当前上限: $([ "$CALC_UNLIMITED" = "1" ] && echo "全速（${CALC_CAP_REASON}）" || echo "${CALC_W}W/${CALC_MAX_W}W（${CALC_CAP_REASON}）")"
   echo "电量上限: $([ "$(cfg_get soc_stop_enable 0)" = "1" ] && echo "开（停$(cfg_get soc_stop_pct 85)% / 恢$(cfg_get soc_resume_pct 80)%）" || echo "关")"
-  echo "公版PPS: $([ "$(cfg_get freepps_enable 1)" = "1" ] && echo "开" || echo "关") | 电池解容: $([ "$(sh "$MODDIR/bin/baa_guard.sh" status)" = "active" ] && echo "已生效" || echo "未挂载")"
+  echo "公版PPS: $([ "$(cfg_get freepps_enable 1)" = "1" ] && echo "开" || echo "关") | 电池解容: ${_baa_cn}"
   echo "后台守护: $(pid_file_alive "$STATE/daemon.pid" && echo "运行中" || echo "未启动") | 低电防锁容: $([ "$(pss_state)" = "disabled" ] && echo "保护生效中" || echo "待命中")"
 }
 
@@ -178,7 +187,16 @@ do_self_check() {
     fi
   done
   echo "3. 后台服务：充电守护=$(pid_file_alive "$STATE/daemon.pid" && echo '运行中' || echo '未启动') | 电压保护=$(pid_file_alive "$STATE/fv_guard.pid" && echo '运行中' || echo '未启动')"
-  echo "4. 电池解容：去老化配置=$(grep -F " $BAA_TGT " /proc/mounts >/dev/null 2>&1 && echo '已生效' || echo '未挂载') | 低电防锁容=$([ "$(pss_state)" = "disabled" ] && echo '保护生效中' || echo '待命中')"
+  baa_diagnose
+  case "$BAA_STATE" in
+    active) _baa_cn="已生效" ;;
+    disabled) _baa_cn="已关闭" ;;
+    no_target) _baa_cn="没有目标机型配置文件" ;;
+    fail) _baa_cn="挂载受限" ;;
+    *) _baa_cn="未挂载" ;;
+  esac
+  echo "4. 电池解容：去老化配置=${_baa_cn} | 低电防锁容=$([ "$(pss_state)" = "disabled" ] && echo '保护生效中' || echo '待命中')"
+  [ -n "$BAA_HINT" ] && echo "   说明：${BAA_HINT}"
   _ts=$(clamp_int "$(cfg_get temp_stop_c 46)" 35 55 46)
   _tr=$(clamp_int "$(cfg_get temp_resume_c 41)" 30 52 41)
   _ss=$(clamp_int "$(cfg_get soc_stop_pct 85)" 60 98 85)

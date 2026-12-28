@@ -327,8 +327,34 @@
     }
 
     var baaEl = $('baaText');
-    baaEl.textContent = d.baa_state === 'active' ? '已生效' : '未挂载';
-    baaEl.className = 'state-chip' + (d.baa_state === 'active' ? ' ok' : '');
+    var baaHint = $('baaHint');
+    var bSt = d.baa_state || 'not_mounted';
+    if (bSt === 'active') {
+      baaEl.textContent = '已生效';
+      baaEl.className = 'state-chip ok';
+      baaHint.classList.add('hidden');
+      baaHint.textContent = '';
+    } else if (bSt === 'disabled') {
+      baaEl.textContent = '已关闭';
+      baaEl.className = 'state-chip';
+      baaHint.classList.add('hidden');
+      baaHint.textContent = '';
+    } else if (bSt === 'no_target') {
+      baaEl.textContent = '无机型配置';
+      baaEl.className = 'state-chip warn';
+      baaHint.className = 'baa-hint warn';
+      baaHint.textContent = d.baa_hint || '没有目标机型配置文件';
+    } else if (bSt === 'fail') {
+      baaEl.textContent = '挂载受限';
+      baaEl.className = 'state-chip danger';
+      baaHint.className = 'baa-hint danger';
+      baaHint.textContent = d.baa_hint || '挂载失败，请开关重试或查看日志';
+    } else {
+      baaEl.textContent = '未挂载';
+      baaEl.className = 'state-chip warn';
+      baaHint.className = 'baa-hint info';
+      baaHint.textContent = d.baa_hint || '尚未挂载，请将「电池解容」开关关一下再重新打开';
+    }
     $('pssStateText').textContent = d.pss_state === 'disabled' ? '保护生效中' : '待命中';
 
     renderProfile(d.profile || 'balanced');
