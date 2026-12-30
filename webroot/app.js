@@ -246,13 +246,14 @@
   }
 
   function renderProfile(p) {
+    if (p === 'gentle') p = 'balanced';
     state.profile = p;
     document.querySelectorAll('#profileGrid .prof-btn').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-profile') === p);
     });
     var isManual = p === 'manual';
     var isAgg = p === 'aggressive';
-    var isAutoSmooth = (p === 'gentle' || p === 'balanced' || p === 'fast');
+    var isAutoSmooth = (p === 'balanced' || p === 'fast');
     var smoothPanel = $('smoothPanel');
     if (smoothPanel) smoothPanel.classList.toggle('hidden', !isAutoSmooth);
     $('aggressivePanel').classList.toggle('hidden', !isAgg);
@@ -853,7 +854,7 @@
       var ss = sliders.socStop.get();
       var sr = sliders.socResume.get();
       if (changed === 'stop' && sr > ss - 3) {
-        sr = Math.max(50, ss - 3);
+        sr = Math.max(2, ss - 3);
         sliders.socResume.set(sr, true);
       } else if (changed === 'resume' && ss < sr + 3) {
         ss = Math.min(98, sr + 3);
@@ -916,7 +917,7 @@
       });
     });
 
-    // 5 档模式互斥切换
+    // 4 档模式互斥切换
     document.querySelectorAll('#profileGrid .prof-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var p = btn.getAttribute('data-profile');

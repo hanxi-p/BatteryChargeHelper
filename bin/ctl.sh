@@ -111,8 +111,8 @@ print_status() {
   printf 'temp_stop_c=%s\n' "$(clamp_int "$(cfg_get temp_stop_c 46)" 35 55 46)"
   printf 'temp_resume_c=%s\n' "$(clamp_int "$(cfg_get temp_resume_c 41)" 30 52 41)"
   printf 'soc_stop_enable=%s\n' "$(cfg_get soc_stop_enable 0)"
-  printf 'soc_stop_pct=%s\n' "$(clamp_int "$(cfg_get soc_stop_pct 85)" 60 98 85)"
-  printf 'soc_resume_pct=%s\n' "$(clamp_int "$(cfg_get soc_resume_pct 80)" 50 95 80)"
+  printf 'soc_stop_pct=%s\n' "$(clamp_int "$(cfg_get soc_stop_pct 85)" 5 98 85)"
+  printf 'soc_resume_pct=%s\n' "$(clamp_int "$(cfg_get soc_resume_pct 80)" 2 95 80)"
   printf 'freepps_enable=%s\n' "$(cfg_get freepps_enable 1)"
   printf 'unlock_enable=%s\n' "$(cfg_get unlock_enable 1)"
   printf 'cloud_guard_enable=%s\n' "$(cfg_get cloud_guard_enable 1)"
@@ -266,8 +266,8 @@ do_self_check() {
   [ -n "$BAA_HINT" ] && echo "   说明：${BAA_HINT}"
   _ts=$(clamp_int "$(cfg_get temp_stop_c 46)" 35 55 46)
   _tr=$(clamp_int "$(cfg_get temp_resume_c 41)" 30 52 41)
-  _ss=$(clamp_int "$(cfg_get soc_stop_pct 85)" 60 98 85)
-  _sr=$(clamp_int "$(cfg_get soc_resume_pct 80)" 50 95 80)
+  _ss=$(clamp_int "$(cfg_get soc_stop_pct 85)" 5 98 85)
+  _sr=$(clamp_int "$(cfg_get soc_resume_pct 80)" 2 95 80)
   echo "5. 保护阈值：手动温度 停${_ts}°C/恢${_tr}°C $([ "$_tr" -le $((_ts - 2)) ] && echo '[正常]' || echo '[异常]') | 电量上限 停${_ss}%/恢${_sr}% $([ "$_sr" -le $((_ss - 3)) ] && echo '[正常]' || echo '[异常]')"
   echo "6. 当前日志：$([ -f "$LOG" ] && wc -c < "$LOG" || echo 0) 字节（上限 $((LOG_MAX_BYTES / 1024))KB）"
   _csv_cnt=0
@@ -510,10 +510,10 @@ case "$1" in
     echo "OK"
     ;;
   set_soc)
-    _ss=$(clamp_int "$2" 60 98 85)
-    _sr=$(clamp_int "$3" 50 95 80)
+    _ss=$(clamp_int "$2" 5 98 85)
+    _sr=$(clamp_int "$3" 2 95 80)
     if [ "$_sr" -gt $((_ss - 3)) ]; then _sr=$((_ss - 3)); fi
-    [ "$_sr" -lt 50 ] && _sr=50
+    [ "$_sr" -lt 2 ] && _sr=2
     cfg_set soc_stop_pct "$_ss" || exit 1
     cfg_set soc_resume_pct "$_sr" || exit 1
     kick_daemon

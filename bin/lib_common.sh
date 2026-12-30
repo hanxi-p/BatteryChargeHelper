@@ -114,7 +114,6 @@ fmt_temp() {
 
 profile_cn() {
   case "$1" in
-    gentle) printf '平缓\n' ;;
     balanced) printf '平衡\n' ;;
     fast) printf '快速\n' ;;
     aggressive) printf '激进\n' ;;
@@ -347,7 +346,7 @@ clamp_int() {
 
 norm_profile() {
   case "$1" in
-    gentle|balanced|fast|aggressive|manual) printf '%s\n' "$1" ;;
+    balanced|fast|aggressive|manual) printf '%s\n' "$1" ;;
     *) printf 'balanced\n' ;;
   esac
 }
@@ -515,13 +514,13 @@ chg_clear_limits() {
     echo "div2 1" > "$QC/mode_enable" 2>/dev/null || true
     echo "div1 1" > "$QC/mode_enable" 2>/dev/null || true
   fi
-  rm -f "$STATE/applied_w" "$STATE/applied_ma" "$STATE/applied_chan" "$STATE/smart_delta_ma" 2>/dev/null
+  rm -f "$STATE/applied_w" "$STATE/applied_ma" "$STATE/applied_chan" "$STATE/smart_delta_ma" "$STATE/smart_prev_ma" "$STATE/smart_imax_est" 2>/dev/null
   return 0
 }
 
-# 5 档互斥充电模式参数
-#   激进：完全关闭预判缓降，全速快充（仅保留 53°C 极端兜底保护）
-#   快速/平衡/平缓：预判缓降强度逐级增强（k_dt: 1 -> 2 -> 3）
+# 4 档互斥充电模式参数
+#   激进(90W)：完全关闭预判缓降，全速快充（仅保留 53°C 极端兜底保护）
+#   快速(65W)/平衡(40W)：预判缓降强度逐级增强（k_dt: 1 -> 2）
 #   手动：由用户的 manual_power_w 与温控停充开关决定
 _profile_params() {
   _pp_prof=$(norm_profile "$(cfg_get profile balanced)")
@@ -534,14 +533,6 @@ _profile_params() {
   PP_STEP_MID=4
   PP_STEP_HI=6
   case "$_pp_prof" in
-    gentle)
-      PP_MAX_W=25; PP_MIN_W=12; PP_T_WARN=320; PP_T_TARGET=355; PP_SS=90; PP_SFLOOR=75
-      PP_PRED_K=3; PP_SLEW_DOWN=8; PP_SLEW_UP=1; PP_STEP_LO=3; PP_STEP_MID=5; PP_STEP_HI=7
-      PP_STOP_C=$EMERG_STOP_C; PP_RESUME_C=$EMERG_RESUME_C; PP_STOP_REASON="emerg"
-      if [ "$(cfg_get smooth_enable 1)" != "1" ]; then
-        PP_NO_THERM=1; PP_PRED_K=0; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
-      fi
-      ;;
     balanced)
       PP_MAX_W=40; PP_MIN_W=18; PP_T_WARN=360; PP_T_TARGET=400; PP_SS=90; PP_SFLOOR=75
       PP_PRED_K=2; PP_SLEW_DOWN=6; PP_SLEW_UP=2; PP_STEP_LO=2; PP_STEP_MID=4; PP_STEP_HI=6
@@ -559,7 +550,7 @@ _profile_params() {
       fi
       ;;
     aggressive)
-      PP_MAX_W=100; PP_MIN_W=100; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
+      PP_MAX_W=90; PP_MIN_W=90; PP_T_WARN=999; PP_T_TARGET=999; PP_SS=100; PP_SFLOOR=100
       PP_NO_THERM=1; PP_PRED_K=0; PP_SLEW_DOWN=0; PP_SLEW_UP=0
       if [ "$(cfg_get therm_relax_enable 0)" = "1" ]; then
         PP_STOP_C=999; PP_RESUME_C=999; PP_STOP_REASON="none"
@@ -627,9 +618,9 @@ smooth_thermal_step() {
   # 激进模式：完全不做预判降功，解除本模块全部限流，跑全速
   if [ "$PP_PROF" = "aggressive" ]; then
     printf '0\n' > "$STATE/therm_trim_w" 2>/dev/null
-    printf '100\n' > "$STATE/smooth_w" 2>/dev/null
-    CALC_W=100
-    CALC_MAX_W=100
+    printf '90\n' > "$STATE/smooth_w" 2>/dev/null
+    CALC_W=90
+    CALC_MAX_W=90
     CALC_MA=20000
     CALC_PCT=100
     CALC_UNLIMITED=1
@@ -761,8 +752,8 @@ calc_target() {
   _profile_params
 
   if [ "$PP_PROF" = "aggressive" ]; then
-    CALC_W=100
-    CALC_MAX_W=100
+    CALC_W=90
+    CALC_MAX_W=90
     CALC_MA=20000
     CALC_PCT=100
     CALC_UNLIMITED=1
@@ -953,17 +944,17 @@ chg_apply_limit() {
         *bch*|*eff_client*)
           _ca_ok=1
           _ca_chan="ichg_limit"
-          if [ "$_ca_w" -le 24 ]; then
-            # 低功率段（≤24W）：关闭 div4/div2 切入 9V Buck，由 bch buck 精准控流（误差 <1%）
+          if [ "$_ca_w" -le 12 ]; then
+            # 低功率段（≤12W）：关闭 div4/div2 切入 Buck，由 bch buck 精准控流（误差 <1%）
             if [ -w "$QC/mode_enable" ]; then
               echo "div4 0" > "$QC/mode_enable" 2>/dev/null || true
               echo "div2 0" > "$QC/mode_enable" 2>/dev/null || true
               _ca_chan="ichg_limit+cp_buck"
             fi
             [ -w "$SC/smart_ichg" ] && echo 0 > "$SC/smart_ichg" 2>/dev/null || true
-            rm -f "$STATE/smart_delta_ma" 2>/dev/null
+            rm -f "$STATE/smart_delta_ma" "$STATE/smart_prev_ma" "$STATE/smart_imax_est" 2>/dev/null
           else
-            # 高功率段（>24W）：确保电荷泵已恢复开启
+            # 高功率段（>12W）：保持电荷泵开启，避免纯 PPS 充电头 9V→5V 折叠导致功率掉一半
             if [ -w "$QC/mode_enable" ]; then
               _ca_me=$(cat "$QC/mode_enable" 2>/dev/null)
               case "$_ca_me" in
@@ -974,31 +965,118 @@ chg_apply_limit() {
                   ;;
               esac
             fi
-            # 18V PPS 闭环 smart_ichg (delta_ichg) 微调限流
+            # 18V PPS 自适应 I_max_est 死区辨识 + 指数快跳 + 前馈闭环 smart_ichg (delta_ichg)
             if [ "$_ca_w" -lt 85 ] && [ -w "$SC/smart_ichg" ]; then
               _cur_ma=$(abs_val "$(read_current_ma)")
+              _cur_vmv=$(read_voltage_mv)
+              _eff_ma="$_ca_ma"
+              # 主动防 CpVbatOvp 软护栏（实测 4560~4573mV @ 11.5~13.1A 易触发 909002006 复位）
+              if [ "$_cur_vmv" -ge 4535 ] && [ "$_eff_ma" -gt 10500 ]; then
+                _eff_ma=10500
+              fi
               _cur_delta=$(read_num "$SC/smart_ichg" 0)
-              if [ "$_cur_ma" -gt $((_ca_ma + 500)) ]; then
-                _step=$(( (_cur_ma - _ca_ma) / 2 ))
-                [ "$_step" -lt 500 ] && _step=500
-                [ "$_step" -gt 4000 ] && _step=4000
-                _new_delta=$((_cur_delta + _step))
-                [ "$_new_delta" -gt 15500 ] && _new_delta=15500
-                echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
-                printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
-                _ca_chan="ichg_limit+smart_ichg"
-              elif [ "$_cur_delta" -gt 0 ] && [ "$_cur_ma" -lt $((_ca_ma - 800)) ]; then
-                _new_delta=$((_cur_delta - 1000))
+              _prev_ma=$(read_num "$STATE/smart_prev_ma" 0)
+              _imax=$(read_num "$STATE/smart_imax_est" 0)
+              _prev_target=$(read_num "$STATE/applied_ma" 0)
+
+              # 1. 检测到有效限流响应时辨识/更新平台 cur_max 估值
+              if [ "$_cur_delta" -gt 0 ] && [ "$_prev_ma" -gt 0 ] && [ "$_cur_ma" -ge 1500 ] && [ "$_cur_ma" -le $((_prev_ma - 350)) ]; then
+                _obs_imax=$((_cur_delta + _cur_ma))
+                [ "$_obs_imax" -lt 8000 ] && _obs_imax=8000
+                [ "$_obs_imax" -gt 24000 ] && _obs_imax=24000
+                if [ "$_imax" -eq 0 ]; then
+                  _imax="$_obs_imax"
+                else
+                  _imax=$(( (_imax + _obs_imax) / 2 ))
+                fi
+                printf '%s\n' "$_imax" > "$STATE/smart_imax_est" 2>/dev/null
+              fi
+
+              # 2. 切档即时前馈 / 升档即时释放（置 _ff_applied=1 避免同周期叠加反馈）
+              _ff_applied=0
+              if [ "$_imax" -gt 0 ] && [ "$_prev_target" -gt 0 ] && [ "$(abs_val $((_ca_ma - _prev_target)))" -ge 500 ]; then
+                _ff_delta=$((_imax - _eff_ma))
+                [ "$_ff_delta" -lt 0 ] && _ff_delta=0
+                [ "$_ff_delta" -gt 18500 ] && _ff_delta=18500
+                echo "$_ff_delta" > "$SC/smart_ichg" 2>/dev/null || true
+                printf '%s\n' "$_ff_delta" > "$STATE/smart_delta_ma" 2>/dev/null
+                _cur_delta="$_ff_delta"
+                _ff_applied=1
+                [ "$_cur_delta" -gt 0 ] && _ca_chan="ichg_limit+smart_ichg"
+              elif [ "$_cur_delta" -gt 0 ] && [ "$_prev_target" -gt 0 ] && [ "$_ca_ma" -gt $((_prev_target + 500)) ]; then
+                _rel=$((_ca_ma - _prev_target))
+                _new_delta=$((_cur_delta - _rel))
                 [ "$_new_delta" -lt 0 ] && _new_delta=0
                 echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
                 printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
-                [ "$_new_delta" -gt 0 ] && _ca_chan="ichg_limit+smart_ichg"
-              elif [ "$_cur_delta" -gt 0 ]; then
-                _ca_chan="ichg_limit+smart_ichg"
+                _cur_delta="$_new_delta"
+                _ff_applied=1
+                [ "$_cur_delta" -gt 0 ] && _ca_chan="ichg_limit+smart_ichg"
               fi
+
+              if [ "$_ff_applied" = "0" ]; then
+                # 3. 过冲收敛 / 死区指数快跳
+                if [ "$_cur_ma" -gt $((_eff_ma + 300)) ]; then
+                  _err=$((_cur_ma - _eff_ma))
+                  if [ "$_imax" -gt 0 ]; then
+                    if [ "$_prev_ma" -gt 0 ] && [ "$_cur_ma" -ge $((_prev_ma - 250)) ]; then
+                      # 仍高于新 cur_max（死区漂移），放开步进并重新辨识 I_max_est
+                      _step=$((_err))
+                      [ "$_step" -lt 2000 ] && _step=2000
+                      [ "$_step" -gt 5000 ] && _step=5000
+                      rm -f "$STATE/smart_imax_est" 2>/dev/null
+                    else
+                      _step="$_err"
+                      [ "$_step" -lt 300 ] && _step=300
+                      [ "$_step" -gt 4000 ] && _step=4000
+                    fi
+                  else
+                    if [ "$_cur_delta" -eq 0 ]; then
+                      _step=4000
+                      [ "$_err" -gt 4000 ] && _step="$_err"
+                      [ "$_step" -gt 6000 ] && _step=6000
+                    elif [ "$_prev_ma" -gt 0 ] && [ "$_cur_ma" -ge $((_prev_ma - 250)) ]; then
+                      if [ "$_cur_delta" -ge 12000 ]; then
+                        _step=3500
+                      else
+                        _step=6000
+                      fi
+                    else
+                      _step=$((_err * 3 / 4))
+                      [ "$_step" -lt 300 ] && _step=300
+                      [ "$_step" -gt 2500 ] && _step=2500
+                    fi
+                  fi
+                  _new_delta=$((_cur_delta + _step))
+                  [ "$_new_delta" -gt 18500 ] && _new_delta=18500
+                  echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
+                  printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
+                  _ca_chan="ichg_limit+smart_ichg"
+                # 4. 欠冲 / 塌陷快速释放
+                elif [ "$_cur_delta" -gt 0 ] && [ "$_cur_ma" -lt $((_eff_ma - 400)) ]; then
+                  _err=$((_eff_ma - _cur_ma))
+                  if [ "$_cur_ma" -lt 1500 ]; then
+                    _step=$((_cur_delta / 2))
+                    [ "$_step" -lt 3000 ] && _step=3000
+                    rm -f "$STATE/smart_imax_est" 2>/dev/null
+                  else
+                    _step=$((_err * 3 / 4))
+                    [ "$_step" -lt 400 ] && _step=400
+                    [ "$_step" -gt 3500 ] && _step=3500
+                  fi
+                  _new_delta=$((_cur_delta - _step))
+                  [ "$_new_delta" -lt 0 ] && _new_delta=0
+                  echo "$_new_delta" > "$SC/smart_ichg" 2>/dev/null || true
+                  printf '%s\n' "$_new_delta" > "$STATE/smart_delta_ma" 2>/dev/null
+                  [ "$_new_delta" -gt 0 ] && _ca_chan="ichg_limit+smart_ichg"
+                elif [ "$_cur_delta" -gt 0 ]; then
+                  _ca_chan="ichg_limit+smart_ichg"
+                fi
+              fi
+              printf '%s\n' "$_cur_ma" > "$STATE/smart_prev_ma" 2>/dev/null
             elif [ -w "$SC/smart_ichg" ]; then
               echo 0 > "$SC/smart_ichg" 2>/dev/null || true
-              rm -f "$STATE/smart_delta_ma" 2>/dev/null
+              rm -f "$STATE/smart_delta_ma" "$STATE/smart_prev_ma" "$STATE/smart_imax_est" 2>/dev/null
             fi
           fi
           ;;

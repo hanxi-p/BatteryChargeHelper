@@ -338,10 +338,10 @@ html, body {
   color: var(--danger);
 }
 
-/* 5 档充电模式网格 */
+/* 4 档充电模式网格 */
 .profile-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 .prof-btn {

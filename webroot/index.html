@@ -73,15 +73,12 @@
       </div>
     </section>
 
-    <!-- 5 档互斥充电模式（平缓 → 平衡 → 快速 → 激进 → 手动） -->
+    <!-- 4 档互斥充电模式（平衡 → 快速 → 激进 → 手动） -->
     <section class="card">
       <div class="card-head">
         <h2>充电模式</h2>
       </div>
       <div class="profile-grid" id="profileGrid">
-        <button class="prof-btn" data-profile="gentle" type="button">
-          <strong>平缓</strong><span>25W</span>
-        </button>
         <button class="prof-btn" data-profile="balanced" type="button">
           <strong>平衡</strong><span>40W</span>
         </button>
@@ -89,14 +86,14 @@
           <strong>快速</strong><span>65W</span>
         </button>
         <button class="prof-btn" data-profile="aggressive" type="button">
-          <strong>激进</strong><span>全速</span>
+          <strong>激进</strong><span>90W</span>
         </button>
         <button class="prof-btn" data-profile="manual" type="button">
           <strong>手动</strong><span>自定义</span>
         </button>
       </div>
 
-      <!-- 仅在「平缓 / 平衡 / 快速」模式下展开 -->
+      <!-- 仅在「平衡 / 快速」模式下展开 -->
       <div class="manual-panel hidden" id="smoothPanel">
         <div class="divider"></div>
         <div class="card-head row">
@@ -191,7 +188,7 @@
       </div>
     </section>
 
-    <!-- 独立电量上限（5 种模式均独立生效） -->
+    <!-- 独立电量上限（4 种模式均独立生效） -->
     <section class="card">
       <div class="card-head row">
         <h2>电量上限</h2>
@@ -206,20 +203,20 @@
             <span>停充电量</span>
             <span class="val-pill warn" id="socStopVal">85 %</span>
           </div>
-          <div class="mcg-slider warn" id="socStopSlider" data-min="60" data-max="98" data-value="85" role="slider" aria-label="停充电量">
+          <div class="mcg-slider warn" id="socStopSlider" data-min="5" data-max="98" data-value="85" role="slider" aria-label="停充电量">
             <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
           </div>
-          <div class="slider-scale"><span>60%</span><span>75%</span><span>85%</span><span>98%</span></div>
+          <div class="slider-scale"><span>5%</span><span>35%</span><span>65%</span><span>98%</span></div>
         </div>
         <div class="slider-group">
           <div class="slider-head">
             <span>恢复电量</span>
             <span class="val-pill ok" id="socResumeVal">80 %</span>
           </div>
-          <div class="mcg-slider ok" id="socResumeSlider" data-min="50" data-max="95" data-value="80" role="slider" aria-label="恢复电量">
+          <div class="mcg-slider ok" id="socResumeSlider" data-min="2" data-max="95" data-value="80" role="slider" aria-label="恢复电量">
             <div class="mcg-track"><div class="mcg-fill"></div><div class="mcg-thumb"></div></div>
           </div>
-          <div class="slider-scale"><span>50%</span><span>65%</span><span>80%</span><span>95%</span></div>
+          <div class="slider-scale"><span>2%</span><span>35%</span><span>65%</span><span>95%</span></div>
         </div>
       </div>
     </section>
@@ -360,7 +357,7 @@
     </section>
 
     <footer class="footer">
-      <div>电池充电助手 v1.1.0-充电算法修复版 · HXP &amp; Gemini</div>
+      <div>电池充电助手 v1.2.0-PPS闭环优化与4档精简版 · HXP &amp; Gemini</div>
       <a class="footer-link" id="githubLink" href="https://github.com/hanxi-p/BatteryChargeHelper" target="_blank" rel="noopener">GitHub 开源项目 · hanxi-p/BatteryChargeHelper</a>
     </footer>
   </div>

@@ -13,6 +13,7 @@ TEMP_W2=""
 TEMP_W3=""
 LAST_TEMP_TS=0
 LAST_CTRL_TS=0
+LAST_FAST_TS=0
 LAST_PPS_TS=0
 LAST_HOUSEKEEP_TS=0
 
@@ -67,6 +68,7 @@ _daemon_loop() {
         TEMP_W0="$_temp"; TEMP_W1="$_temp"; TEMP_W2="$_temp"; TEMP_W3="$_temp"
         LAST_TEMP_TS="$_now"
         LAST_CTRL_TS=0
+        LAST_FAST_TS=0
         rm -f "$STATE/therm_trim_w" "$STATE/smooth_w" 2>/dev/null
         if [ "$LAST_PLUGGED" != "1" ] && [ "$(cfg_get freepps_enable 1)" = "1" ]; then
           sh "$MODDIR/bin/pps_guard.sh" boost >/dev/null 2>&1 || true
@@ -85,6 +87,7 @@ _daemon_loop() {
       TEMP_W0=""; TEMP_W1=""; TEMP_W2=""; TEMP_W3=""
       LAST_TEMP_TS=0
       LAST_CTRL_TS=0
+      LAST_FAST_TS=0
       rm -f "$STATE/apply_fail_cnt" "$STATE/apply_backoff" "$STATE/last_write_ts" \
             "$STATE/therm_trim_w" "$STATE/smooth_w" "$STATE/pps_bcast_key" 2>/dev/null
       chg_clear_limits >/dev/null 2>&1 || true
@@ -100,9 +103,10 @@ _daemon_loop() {
 
     _profile_params
     _ss_en=$(cfg_get soc_stop_enable 0)
-    _ss_p=$(clamp_int "$(cfg_get soc_stop_pct 85)" 60 98 85)
-    _sr_p=$(clamp_int "$(cfg_get soc_resume_pct 80)" 50 95 80)
+    _ss_p=$(clamp_int "$(cfg_get soc_stop_pct 85)" 5 98 85)
+    _sr_p=$(clamp_int "$(cfg_get soc_resume_pct 80)" 2 95 80)
     [ "$_sr_p" -ge $((_ss_p - 2)) ] && _sr_p=$((_ss_p - 3))
+    [ "$_sr_p" -lt 2 ] && _sr_p=2
 
     _cd_until=$(read_num "$STATE/resume_cooldown_until" 0)
     _in_cd=0
@@ -140,7 +144,7 @@ _daemon_loop() {
       fi
     fi
 
-    # 独立电量上限停充/恢复判定（所有 5 种模式均可独立使用）
+    # 独立电量上限停充/恢复判定（所有 4 种模式均可独立使用）
     _s_stopped=$(cat "$STATE/soc_stopped" 2>/dev/null)
     [ "$_s_stopped" = "1" ] || _s_stopped=0
     if [ "$_ss_en" != "1" ] || [ "$_in_cd" = "1" ]; then
@@ -218,13 +222,13 @@ _daemon_loop() {
             _dma=$(abs_val $((CALC_MA - _prev_ma)))
             if [ "$_prev_chan" = "unlimited" ] || [ "$_prev_w" = "-1" ] || [ "$_dw" -ge 2 ] || [ "$_dma" -ge 300 ]; then
               _need=1
-            elif [ "$CALC_W" -gt 24 ]; then
+            elif [ "$CALC_W" -gt 12 ]; then
               case "$_prev_chan" in
                 ichg_limit|ichg_limit+smart_ichg)
                   _live_ma=$(abs_val "$(read_current_ma)")
-                  if [ "$_live_ma" -gt $((CALC_MA + 600)) ]; then
+                  if [ "$_live_ma" -gt $((CALC_MA + 300)) ]; then
                     _need=1
-                  elif [ "$(read_num "$SC/smart_ichg" 0)" -gt 0 ] && [ "$_live_ma" -lt $((CALC_MA - 800)) ]; then
+                  elif [ "$(read_num "$SC/smart_ichg" 0)" -gt 0 ] && [ "$_live_ma" -lt $((CALC_MA - 400)) ]; then
                     _need=1
                   fi
                   ;;
@@ -235,6 +239,7 @@ _daemon_loop() {
           if [ "$_need" = "1" ]; then
             if chg_apply_limit "$CALC_W" "$CALC_MA" "$CALC_UNLIMITED"; then
               printf '%s\n' "$_now" > "$STATE/last_write_ts" 2>/dev/null
+              LAST_FAST_TS="$_now"
               rm -f "$STATE/apply_fail_cnt" "$STATE/apply_backoff" 2>/dev/null
               if [ "$CALC_UNLIMITED" = "1" ]; then
                 bch_log "[平滑控温] 当前温度较低，按全速快充运行（$CALC_REASON_CN，$(fmt_temp "$_temp") / ${_soc}%）"
@@ -252,6 +257,26 @@ _daemon_loop() {
                 bch_log "[功率调节·失败] 第 ${_fc}/3 次写入限流节点失败，请点击「自检」确认节点状态"
               fi
             fi
+          fi
+        elif [ $((_now - LAST_FAST_TS)) -ge 4 ]; then
+          # 4s 快速闭环内环：静默微调 smart_ichg，抑制 18V PPS 爬坡超调（不刷日志）
+          _f_w=$(read_num "$STATE/applied_w" 0)
+          _f_ma=$(read_num "$STATE/applied_ma" 0)
+          _f_chan=$(cat "$STATE/applied_chan" 2>/dev/null)
+          if [ "$_f_w" -gt 12 ] && [ "$_f_w" -lt 85 ] && [ "$_f_ma" -gt 0 ]; then
+            case "$_f_chan" in
+              ichg_limit|ichg_limit+smart_ichg)
+                _f_live=$(abs_val "$(read_current_ma)")
+                _f_vmv=$(read_voltage_mv)
+                _f_delta=$(read_num "$SC/smart_ichg" 0)
+                if [ "$_f_live" -gt $((_f_ma + 300)) ] || \
+                   { [ "$_f_delta" -gt 0 ] && [ "$_f_live" -lt $((_f_ma - 400)) ]; } || \
+                   { [ "$_f_vmv" -ge 4535 ] && [ "$_f_live" -gt 10800 ]; }; then
+                  chg_apply_limit "$_f_w" "$_f_ma" 0 >/dev/null 2>&1 || true
+                  LAST_FAST_TS="$_now"
+                fi
+                ;;
+            esac
           fi
         fi
       fi
